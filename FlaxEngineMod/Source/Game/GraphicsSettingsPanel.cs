@@ -13,6 +13,8 @@ public class GraphicsSettingsPanel : Script
 
     [Tooltip("整体画面后处理")]
     public PostFxVolume postfx;
+	
+	public Material terrainMaterial;
 
     private bool IsPanelVisible = false;
 
@@ -21,6 +23,7 @@ public class GraphicsSettingsPanel : Script
 	private Label _lblExposure; // Exposure 数值展示 Label
 	private Label _lblBrightness; // Brightness 数值展示 Label
 	private Label _lblContrast;	// Contrast 数值展示 Label
+	private Label _lblTest;	// Test 数值展示 Label
 	
     private const float maxNitsExposure = 10;
     private const float minNitsExposure = 300;
@@ -89,6 +92,7 @@ public class GraphicsSettingsPanel : Script
 					if (ui.Name == "labelExposure") _lblExposure = lbl;
 					else if (ui.Name == "labelBrightness") _lblBrightness = lbl;
 					else if (ui.Name == "labelContrast") _lblContrast = lbl;
+					else if (ui.Name == "labelTest") _lblTest = lbl;
 				}
 			}
 			HookButtons(child);
@@ -136,6 +140,9 @@ public class GraphicsSettingsPanel : Script
 
 		if (_lblContrast != null)
 			_lblContrast.Text = postfx.ColorGrading.ColorContrast.W.ToString("F2");
+		
+		if (_lblTest != null)
+			_lblTest.Text = Audio.MasterVolume.ToString("F2");
 	}
 
     // 统一的滑块事件处理中心
@@ -151,12 +158,17 @@ public class GraphicsSettingsPanel : Script
                 break;
 
             case "sldContrast":
-                ApplyColorGradingW(ColorGradingField.Contrast, SliderToColorGrading(t));
+                //ApplyColorGradingW(ColorGradingField.Contrast, SliderToColorGrading(t));
+				if (terrainMaterial!=null) terrainMaterial.SetParameterValue("dry", t);
                 break;
 
             case "sldBrightness":
                 ApplyColorGradingW(ColorGradingField.Gain, SliderToColorGrading(t));
                 break;
+				
+			case "sldTest":
+				Audio.MasterVolume = t;
+				break;
 
             default:
                 Debug.LogWarning($"Unhandled slider: {name}");
@@ -189,6 +201,10 @@ public class GraphicsSettingsPanel : Script
 				{
 					float currentContrast = postfx.ColorGrading.ColorContrast.W;
 					slider.Value = ColorGradingToSlider(currentContrast) * 100f;
+				}
+				else if (ui.Name == "sldTest")
+				{
+					slider.Value = Audio.MasterVolume * 100f;
 				}
 			}
 			SyncSlidersFromSettings(child);

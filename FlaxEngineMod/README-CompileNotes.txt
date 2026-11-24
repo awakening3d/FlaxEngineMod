@@ -1634,3 +1634,14 @@ Flax 环境探针半球近似
 1. Source\Shaders\Lighting.hlsl
 2. Source\Shaders\ReflectionsCommon.hlsl
 3. Source\Game\GraphicsSettingsPanel.cs
+
+================================================================================
+Flax Sound混合播放，增加 AudioSource.PlayMixed(...)接口，支持同时播放多个 clip
+日期：2026-11-23
+
+一、 涉及修改文件
+--------------------------------------------------------------------------------------------------------------------------
+1. Source\Engine\Audio\AudioSource.h
+2. Source\Engine\Audio\AudioSource.cpp
+
+
