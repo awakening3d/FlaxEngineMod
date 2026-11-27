@@ -79,6 +79,7 @@ LightSample SurfaceShading(GBufferSample gBuffer, float energy, float3 L, float3
     switch (gBuffer.ShadingModel)
     {
     case SHADING_MODEL_UNLIT:
+	case SHADING_MODEL_CAVE:
     case SHADING_MODEL_LIT:
         return StandardShading(gBuffer, energy, L, V, N);
     case SHADING_MODEL_SUBSURFACE:

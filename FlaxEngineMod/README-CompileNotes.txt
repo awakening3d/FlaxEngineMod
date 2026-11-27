@@ -1644,4 +1644,8 @@ Flax Sound混合播放，增加 AudioSource.PlayMixed(...)接口，支持同时�
 1. Source\Engine\Audio\AudioSource.h
 2. Source\Engine\Audio\AudioSource.cpp
 
+================================================================================
+Flax材质系统修改： 1.增加 SHADING_MODEL_CAVE（忽略方向光与天光） 2. Custom Lit 支持 Forward rendering
+日期：2026-11-27
+
 
