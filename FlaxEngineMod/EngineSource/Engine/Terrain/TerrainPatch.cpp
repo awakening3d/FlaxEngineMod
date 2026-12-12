@@ -104,6 +104,7 @@ void TerrainPatch::Init(Terrain* terrain, int16 x, int16 z)
     _collisionTriangles.Resize(0);
     SAFE_DELETE_GPU_RESOURCE(_collisionTrianglesBuffer);
     _collisionTrianglesBufferDirty = true;
+    _collisionTrianglesIgnoreHolesDirty = true;
 #endif
     _collisionVertices.Resize(0);
 }
@@ -177,6 +178,7 @@ void TerrainPatch::UpdateTransform()
 #if USE_EDITOR
     // We pre-transform vertices to world space
     _collisionTriangles.Resize(0);
+    _collisionTrianglesIgnoreHoles.Resize(0);   // 新增
 #endif
     _collisionVertices.Resize(0);
 }
@@ -2602,6 +2604,7 @@ void TerrainPatch::DestroyCollision()
     _collisionTriangles.Resize(0);
     SAFE_DELETE_GPU_RESOURCE(_collisionTrianglesBuffer);
     _collisionTrianglesBufferDirty = true;
+    _collisionTrianglesIgnoreHolesDirty = true;
 #endif
     _collisionVertices.Resize(0);
 }
@@ -2744,20 +2747,25 @@ void TerrainPatch::DrawPhysicsDebug(RenderView& view)
 
 #if USE_EDITOR
 
-const Array<Vector3>& TerrainPatch::GetCollisionTriangles()
+const Array<Vector3>& TerrainPatch::GetCollisionTriangles(bool includeHoles)
 {
     ScopeLock lock(_collisionLocker);
-    if (!_physicsShape || _collisionTriangles.HasItems())
-        return _collisionTriangles;
+
+    Array<Vector3>& target = includeHoles ? _collisionTrianglesIgnoreHoles : _collisionTriangles;
+    bool& dirty = includeHoles ? _collisionTrianglesIgnoreHolesDirty : _collisionTrianglesBufferDirty;
+
+    if (!_physicsShape || (target.HasItems() && !dirty))
+        return target;
+
     PROFILE_CPU();
     PROFILE_MEM(LevelTerrain);
 
     int32 rows, cols;
     PhysicsBackend::GetHeightFieldSize(_physicsHeightField, rows, cols);
 
-    _collisionTriangles.Resize((rows - 1) * (cols - 1) * 6);
-    _collisionTrianglesBufferDirty = true;
-    Vector3* data = _collisionTriangles.Get();
+    target.Resize((rows - 1) * (cols - 1) * 6);
+    dirty = false;
+    Vector3* data = target.Get();
 
 #define GET_VERTEX(x, y) Vector3 v##x##y((float)(row + (x)), PhysicsBackend::GetHeightFieldHeight(_physicsHeightField, row + (x), col + (y)) / TERRAIN_PATCH_COLLISION_QUANTIZATION, (float)(col + (y))); Vector3::Transform(v##x##y, world, v##x##y)
 
@@ -2769,13 +2777,16 @@ const Array<Vector3>& TerrainPatch::GetCollisionTriangles()
     {
         for (int32 col = 0; col < cols - 1; col++)
         {
-            // Skip holes
-            const auto sample = PhysicsBackend::GetHeightFieldSample(_physicsHeightField, row, col);
-            if (sample.MaterialIndex0 == (uint8)PhysicsBackend::HeightFieldMaterial::Hole)
+            // 仅在 includeHoles=false 时跳过 hole（写零三角形）；true 时 hole 也当实心
+            if (!includeHoles)
             {
-                for (int32 i = 0; i < 6; i++)
-                    *data++ = Vector3::Zero;
-                continue;
+                const auto sample = PhysicsBackend::GetHeightFieldSample(_physicsHeightField, row, col);
+                if (sample.MaterialIndex0 == (uint8)PhysicsBackend::HeightFieldMaterial::Hole)
+                {
+                    for (int32 i = 0; i < 6; i++)
+                        *data++ = Vector3::Zero;
+                    continue;
+                }
             }
 
             GET_VERTEX(0, 0);
@@ -2795,7 +2806,7 @@ const Array<Vector3>& TerrainPatch::GetCollisionTriangles()
 
 #undef GET_VERTEX
 
-    return _collisionTriangles;
+    return target;
 }
 
 void TerrainPatch::GetCollisionTriangles(const BoundingSphere& bounds, Array<Vector3>& result)

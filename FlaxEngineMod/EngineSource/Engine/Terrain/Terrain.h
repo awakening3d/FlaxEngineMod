@@ -440,6 +440,18 @@ public:
     /// <returns>True if ray hits an object, otherwise false.</returns>
     API_FUNCTION() bool RayCast(const Ray& ray, API_PARAM(Out) float& resultHitDistance, API_PARAM(Out) Int2& resultPatchCoord, API_PARAM(Out) Int2& resultChunkCoord, float maxDistance = MAX_float) const;
 
+
+    /// <summary>
+    /// Performs a raycast against this terrain collision shape (Ignore hole). Returns the hit chunk.
+    /// </summary>
+    /// <param name="ray">The ray to test.</param>
+    /// <param name="resultHitDistance">The raycast result hit position distance from the ray origin. Valid only if raycast hits anything.</param>
+    /// <param name="resultPatchCoord">The raycast result hit terrain patch coordinates (x and z). Valid only if raycast hits anything.</param>
+    /// <param name="resultChunkCoord">The raycast result hit terrain chunk coordinates (relative to the patch, x and z). Valid only if raycast hits anything.</param>
+    /// <param name="maxDistance">The maximum distance the ray should check for collisions.</param>
+    /// <returns>True if ray hits an object, otherwise false.</returns>
+    API_FUNCTION() bool RayCastNoHole(const Ray& ray, API_PARAM(Out) float& resultHitDistance, API_PARAM(Out) Int2& resultPatchCoord, API_PARAM(Out) Int2& resultChunkCoord, float maxDistance = MAX_float) const;
+
     /// <summary>
     /// Draws the terrain patch.
     /// </summary>

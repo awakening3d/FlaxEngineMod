@@ -196,6 +196,75 @@ bool Terrain::RayCast(const Vector3& origin, const Vector3& direction, RayCastHi
     return result;
 }
 
+//------ ray cast Ignore hole -------
+bool Terrain::RayCastNoHole(const Ray& ray, float& resultHitDistance, Int2& resultPatchCoord, Int2& resultChunkCoord, float maxDistance) const
+{
+    float minDistance = MAX_float;
+    TerrainChunk* minChunk = nullptr;
+
+    for (int32 pathIndex = 0; pathIndex < _patches.Count(); pathIndex++)
+    {
+        TerrainPatch* patch = _patches[pathIndex];
+        if (!patch->Heightmap.Get())
+            continue;
+
+        // patch 世界包围盒粗筛
+        if (!patch->_bounds.Intersects(ray))
+            continue;
+
+        const Array<Vector3>& tris = patch->GetCollisionTriangles(true);
+
+        const int32 triCount = tris.Count() / 3;
+        if (triCount == 0)
+            continue;
+
+        const Vector3* data = tris.Get();
+        for (int32 i = 0; i < triCount; i++)
+        {
+            const Vector3& v0 = data[i * 3 + 0];
+            const Vector3& v1 = data[i * 3 + 1];
+            const Vector3& v2 = data[i * 3 + 2];
+
+            // 防御退化三角形（includeHoles=true 时不会有零三角形）
+            if (v0 == v1 && v1 == v2)
+                continue;
+
+            Real t;
+            if (ray.Intersects(v0, v1, v2, t) && t >= 0.0f && t < minDistance && t <= maxDistance)
+            {
+                minDistance = t;
+
+                // 按命中点定位 chunk：世界 -> terrain 本地 -> patch 本地
+                const Vector3 hitWorld = ray.GetPoint(t);
+                const Vector3 hitLocal = _transform.WorldToLocal(hitWorld);
+                const float chunkWorldSize = (float)GetChunkSize() * TERRAIN_UNITS_PER_VERTEX;
+                const float localInPatchX = hitLocal.X - patch->_offset.X;
+                const float localInPatchZ = hitLocal.Z - patch->_offset.Z;
+                const int32 cx = Math::Clamp((int32)Math::Floor(localInPatchX / chunkWorldSize), 0, (int32)ChunksCountEdge - 1);
+                const int32 cz = Math::Clamp((int32)Math::Floor(localInPatchZ / chunkWorldSize), 0, (int32)ChunksCountEdge - 1);
+                minChunk = patch->GetChunk(cz * (int32)ChunksCountEdge + cx);
+            }
+        }
+    }
+
+    if (minChunk != nullptr)
+    {
+        resultHitDistance = minDistance;
+        resultPatchCoord.X = minChunk->GetPatch()->GetX();
+        resultPatchCoord.Y = minChunk->GetPatch()->GetZ();
+        resultChunkCoord.X = minChunk->GetX();
+        resultChunkCoord.Y = minChunk->GetZ();
+        return true;
+    }
+
+    resultHitDistance = MAX_float;
+    resultPatchCoord = Int2::Zero;
+    resultChunkCoord = Int2::Zero;
+    return false;
+}
+
+
+
 void Terrain::ClosestPoint(const Vector3& point, Vector3& result) const
 {
     Real minDistance = MAX_Real;

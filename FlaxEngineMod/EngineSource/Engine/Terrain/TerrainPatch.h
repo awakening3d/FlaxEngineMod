@@ -55,6 +55,9 @@ private:
     Array<Vector3> _collisionTriangles; // TODO: large-worlds
     class GPUBuffer* _collisionTrianglesBuffer = nullptr;
     bool _collisionTrianglesBufferDirty = true;
+
+    Array<Vector3> _collisionTrianglesIgnoreHoles;
+    bool _collisionTrianglesIgnoreHolesDirty = true;
 #endif
     Array<Float3> _collisionVertices; // TODO: large-worlds
 
@@ -423,7 +426,8 @@ public:
     /// Gets the collision mesh triangles array (3 vertices per triangle in linear list). Cached internally to reuse data.
     /// </summary>
     /// <returns>The collision triangles vertices list (in world-space).</returns>
-    const Array<Vector3>& GetCollisionTriangles();
+    // includeHoles=false 保持旧行为(hole 格子写零三角形), true 时 hole 格子也生成正常三角形
+    const Array<Vector3>& GetCollisionTriangles(bool includeHoles = false);
 
     /// <summary>
     /// Gets the collision mesh triangles array (3 vertices per triangle in linear list) that intersect with the given bounds.

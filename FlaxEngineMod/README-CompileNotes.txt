@@ -1648,4 +1648,96 @@ Flax Sound混合播放，增加 AudioSource.PlayMixed(...)接口，支持同时�
 Flax材质系统修改： 1.增加 SHADING_MODEL_CAVE（忽略方向光与天光） 2. Custom Lit 支持 Forward rendering
 日期：2026-11-27
 
+==========================================================================
+Flax地形 hole 相关修改总结
+日期：2026-12-8
+========================================
+
+一、背景
+----------------------------------------
+刷地形 hole 时，光标射线会穿透已有 hole，命中下层地表，导致 SetCursor 收到的 hitLocation 落在下层（且 XZ 可能偏移），
+进而"误刷其他地方"。原有 Terrain::RayCast 走碰撞/带 hole 语义的求交，无法用于 hole 刷子的光标定位。
+
+目标：新增一个"不穿透 hole、只按高度图表面求交"的射线接口，供编辑器 hole 模式光标定位使用，且不影响原有 RayCast 行为。
+
+
+二、修改内容
+----------------------------------------
+
+1. Terrain.h
+   新增接口声明：
+     API_FUNCTION() bool RayCastNoHole(
+         const Ray& ray,
+         API_PARAM(Out) float& resultHitDistance,
+         API_PARAM(Out) Int2& resultPatchCoord,
+         API_PARAM(Out) Int2& resultChunkCoord,
+         float maxDistance = MAX_float) const;
+
+   语义：忽略 hole，只与地形表面（高度场三角形）求交，
+         返回最近命中点、所属 patch 坐标、chunk 坐标。
+
+
+2. Terrain.cpp
+   新增 Terrain::RayCastNoHole 实现：
+     - 遍历所有 patch，用 patch->_bounds.Intersects(ray) 粗筛；
+     - 取 patch->GetCollisionTriangles(true)（includeHoles=true，即 hole 格子也用原高度生成正常三角形）；
+     - 对每个三角形调用 ray.Intersects(v0, v1, v2, t) 精确求交，取最小 t（最近交点）；
+     - 命中点经 _transform.WorldToLocal 转到 terrain 本地，再减 patch->_offset，按 chunk 世界尺寸定位 chunk；
+     - 返回 resultHitDistance / resultPatchCoord / resultChunkCoord。
+
+   要点：
+     - 精确三角形求交，无步进算法；
+     - 不读取、不判断 hole mask；
+     - 防御退化三角形（v0==v1 && v1==v2 跳过）；
+     - 原有 RayCast 全部保持不变。
+
+3. TerrainPatch.h
+   GetCollisionTriangles 增加参数：
+     const Array<Vector3>& GetCollisionTriangles(bool includeHoles = false);
+   默认 false，保持旧行为；true 时 hole 格子也生成正常三角形。
+
+   新增成员：
+     Array<Vector3> _collisionTrianglesIgnoreHoles;
+     bool _collisionTrianglesIgnoreHolesDirty = true;
+
+
+4. TerrainPatch.cpp
+   GetCollisionTriangles(bool includeHoles) 实现：
+     - 按 includeHoles 选择目标缓存与 dirty 标志：
+         includeHoles=true  -> _collisionTrianglesIgnoreHoles  / _collisionTrianglesIgnoreHolesDirty
+         includeHoles=false -> _collisionTriangles  / _collisionTrianglesBufferDirty
+     - includeHoles=false 时，MaterialIndex0==Hole 的格子写零三角形；
+     - includeHoles=true  时，不跳过 hole，用 GetHeightFieldHeight  读到的原高度生成正常三角形。
+
+   依据：
+     CookCollision 中 sample.Height 无条件写入原高度，hole 仅体现为 MaterialIndex0/ReadIsHole 标记，
+     因此 includeHoles=true 生成的三角形是"hole 当实心、用原表面高度"。
+
+5. Editor\Tools\Terrain\SculptTerrainGizmo.cs
+            // Perform detailed tracing to find cursor location on the terrain
+            else if (terrain.RayCastNoHole(mouseRay, out var closest, out var patchCoord, out var chunkCoord))
+
+
+四、待确认/后续核对项
+----------------------------------------
+1. _collisionTrianglesIgnoreHolesDirty 的置位：
+   除 Init 外，需在高度图/hole 变更、UpdateTransform（世界空间三角形随 transform 变化）等处同步置 true 或 Resize(0)。
+
+2. UpdateNormalsAndHoles 中 hole 顶点的 B/A 编码：
+   需确认 hole 顶点写入满足 ReadIsHole 判据（B+A>=484，通常 255/255），
+   否则 CookCollision/GetCollisionTriangles 的 hole 判断会失效。
+
+3. avgColor32 无条件写 PackNormal 到 B/A，会抹掉 hole 标记；
+   若在刷 hole 后调用 RepairHeightmapEdgePixel，需先判 ReadIsHole 保护。
+
+4. RayCastNoHole 粗筛使用 patch->Heightmap.Get()，而 GetCollisionTriangles 内部用 _physicsShape 判空；
+   若存在 Heightmap 非空但无碰撞的情况，可能打不中，可视调用场景改为 HasCollision() 或确认 GetCollisionTriangles 行为。
+
+
+五、影响范围
+----------------------------------------
+- 原有 Terrain::RayCast 系列、TerrainPatch 碰撞、绘制、序列化均未改动；
+- 新增接口与 includeHoles 参数默认关闭，旧行为完全不变；
+- 仅编辑器 hole 刷子光标定位走新接口。
+========================================
 
