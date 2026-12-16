@@ -76,6 +76,9 @@ public:
     /// </summary>
     TerrainChunk Chunks[Terrain::ChunksCount];
 
+
+    static FORCE_INLINE bool ReadIsHole(const byte B, const byte A);
+
     /// <summary>
     /// The heightmap texture.
     /// </summary>

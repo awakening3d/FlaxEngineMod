@@ -1741,3 +1741,20 @@ Flax地形 hole 相关修改总结
 - 仅编辑器 hole 刷子光标定位走新接口。
 ========================================
 
+==========================================================================
+Flax地形 高度图导入，以及patch接缝修复bug处理
+日期：2026-12-16
+一、 涉及修改文件
+--------------------------------------------------------------------------------------------------------------------------
+1. Source\Editor\Tools\Terrain\SculptTerrainGizmo.cs
+2. Source\Editor\Tools\Terrain\Paint\TerrainHeightmapImporter.cs
+3. Source\Editor\Tools\Terrain\Paint\TerrainImageSampler.cs
+4. Source\Editor\Tools\Terrain\Paint\TerrainSplatmapImportEditor.cs
+5. Source\Editor\Tools\Terrain\Paint\TerrainSplatmapImporter.cs
+6. Source\Editor\Tools\Terrain\Sculpt\Mode.cs
+7. Source\Editor\Tools\Terrain\Sculpt\SculptMode.cs
+8. Source\Engine\Terrain\Terrain.cpp
+9. Source\Engine\Terrain\Terrain.h
+10. Source\Engine\Terrain\TerrainPatch.cpp
+11. Source\Engine\Terrain\TerrainPatch.h
+

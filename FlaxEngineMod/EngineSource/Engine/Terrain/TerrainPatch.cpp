@@ -270,8 +270,14 @@ FORCE_INLINE float ReadNormalizedHeight(const Color32& raw)
 
 FORCE_INLINE bool ReadIsHole(const Color32& raw)
 {
-    return (raw.B + raw.A) >= (int32)(1.9f * MAX_uint8);
+    return TerrainPatch::ReadIsHole(raw.B, raw.A);
 }
+
+FORCE_INLINE bool TerrainPatch::ReadIsHole(const byte B, const byte A)
+{
+    return (B + A) >= (int32)(1.9f * MAX_uint8);
+}
+
 
 void CalculateHeightmapRange(Terrain* terrain, TerrainDataUpdateInfo& info, const float* heightmap, float chunkOffsets[Terrain::ChunksCount], float chunkHeights[Terrain::ChunksCount])
 {
@@ -1564,7 +1570,7 @@ void TerrainPatch::CacheHeightData()
                 const Color32 raw = mipLOD0.Get<Color32>()[textureIndex];
                 const float normalizedHeight = ReadNormalizedHeight(raw);
                 const float height = (normalizedHeight * patchHeight) + patchOffset;
-                const bool isHole = ReadIsHole(raw);
+                const bool isHole = ::ReadIsHole(raw);
 
                 heightmapPtr[heightmapIndex] = height;
                 holesMaskPtr[heightmapIndex] = isHole ? 0 : 255;
@@ -2214,11 +2220,6 @@ bool TerrainPatch::OverwriteEncodedHeightmapFull(const Array<Color32>& tmpEncode
 
     return false;
 }
-
-
-
-
-
 
 void TerrainPatch::SaveHeightData()
 {

@@ -54,14 +54,12 @@ namespace FlaxEditor.Tools.Terrain.Paint
             string initialFolder = null;
             if (!string.IsNullOrEmpty(owner.SplatmapImport) && System.IO.File.Exists(owner.SplatmapImport))
                 initialFolder = System.IO.Path.GetDirectoryName(owner.SplatmapImport);
-
-            const string filter = "Image files (*.png;*.tga;*.raw;*.exr;*.jpg;*.bmp)\0*.png;*.tga;*.raw;*.exr;*.jpg;*.bmp\0All files (*.*)\0*.*\0";
-
+            
             // 返回值 true = 取消，false = 成功
             if (FileSystem.ShowOpenFileDialog(
                     Editor.Instance.Windows.MainWindow,
                     initialFolder,
-                    filter,
+                    TerrainSplatmapImporter.ImageFileFilter,
                     false,
                     "Select single-channel splatmap",
                     out var files))

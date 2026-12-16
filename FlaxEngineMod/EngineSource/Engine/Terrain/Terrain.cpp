@@ -1212,55 +1212,74 @@ typedef struct {
     float patchHeightB;
 } PatchInfo;
 
-void avgColor32(const PatchInfo& pi, const Color32& colA, const Color32& colB, Color32& colAVG_A, Color32& colAVG_B )
+void avgColor32(const PatchInfo& pi, const Color32& colA, const Color32& colB,
+    Color32& colAVG_A, Color32& colAVG_B)
 {
+    // ===== [改动1] patchHeight 为 0 保护 =====
+    if (pi.patchHeightA <= 0.0f || pi.patchHeightB <= 0.0f)
+    {
+        LOG(Warning, "avgColor32: patchHeight is zero (A={0}, B={1}), skip seam blend.",
+            pi.patchHeightA, pi.patchHeightB);
+        colAVG_A = colA;
+        colAVG_B = colB;
+        return;
+    }
+    // ===== [改动1 结束] =====
 
+    // ===== [改动2 辅助] 先继承原像素，确保 .ba 不被意外覆盖 =====
+    colAVG_A = colA;
+    colAVG_B = colB;
+    // ===== 结束 =====
+/*
+    // ---------- 高度平均（只动 RG）----------
     float normalizedHeightA = GetNormalizedHeight(colA);
     const float heightA = (normalizedHeightA * pi.patchHeightA) + pi.patchOffsetA;
 
     float normalizedHeightB = GetNormalizedHeight(colB);
     const float heightB = (normalizedHeightB * pi.patchHeightB) + pi.patchOffsetB;
 
-
-    // --- 平均高度 ---
     float hAvg = (heightA + heightB) * 0.5f;
 
-    // 钳到两个 Patch 都能表示的范围
     const float lo = Math::Max(pi.patchOffsetA, pi.patchOffsetB);
-    const float hi = Math::Min(pi.patchOffsetA + pi.patchHeightA,pi.patchOffsetB + pi.patchHeightB);
+    const float hi = Math::Min(pi.patchOffsetA + pi.patchHeightA,
+        pi.patchOffsetB + pi.patchHeightB);
     hAvg = Math::Clamp(hAvg, lo, hi);
 
-    // 再各自归一化写回
     normalizedHeightA = (hAvg - pi.patchOffsetA) / pi.patchHeightA;
     normalizedHeightB = (hAvg - pi.patchOffsetB) / pi.patchHeightB;
-
 
     if (normalizedHeightA < 0.0f || normalizedHeightA > 1.0f)
         LOG(Warning, "Height A out of range: {0}", normalizedHeightA);
     if (normalizedHeightB < 0.0f || normalizedHeightB > 1.0f)
         LOG(Warning, "Height B out of range: {0}", normalizedHeightB);
 
-    //传入归一化的高度数据，设置RG为指定量化高度，保留B、A（法线数据不变）
-    WriteHeightToRG(colAVG_A, normalizedHeightA);
-    WriteHeightToRG(colAVG_B, normalizedHeightB);
+    WriteHeightToRG(colAVG_A, normalizedHeightA);   // 只写 RG，BA 保持 colA 原值
+    WriteHeightToRG(colAVG_B, normalizedHeightB);   // 只写 RG，BA 保持 colB 原值
+    */
 
-    // --- 平均法线 ---
-    // 从像素读出
-    float nx1 = UnpackNormal(colA.B);
-    float nz1 = UnpackNormal(colA.A);
-    float nx2 = UnpackNormal(colB.B);
-    float nz2 = UnpackNormal(colB.A);
+    // ---------- 法线平均（先判洞）----------
+    // ===== [改动2] 洞区不参与平均、不写入 =====
+    const bool holeA = TerrainPatch::ReadIsHole(colA.B, colA.A);
+    const bool holeB = TerrainPatch::ReadIsHole(colB.B, colB.A);
 
-    // 恢复完整三维法线
-    Float3 n1 = ReconstructNormal(nx1, nz1);
-    Float3 n2 = ReconstructNormal(nx2, nz2);
+    if (!holeA && !holeB)
+    {
+        float nx1 = UnpackNormal(colA.B);
+        float nz1 = UnpackNormal(colA.A);
+        float nx2 = UnpackNormal(colB.B);
+        float nz2 = UnpackNormal(colB.A);
 
-    // 向量融合归一
-    Float3 nBlend = BlendTerrainNormal(n1, n2);
+        Float3 n1 = ReconstructNormal(nx1, nz1);
+        Float3 n2 = ReconstructNormal(nx2, nz2);
 
-    // 仅保存 X,Z 回像素
-    colAVG_A.B = colAVG_B.B = PackNormal(nBlend.X);
-    colAVG_A.A = colAVG_B.A = PackNormal(nBlend.Z);
+        Float3 nBlend = BlendTerrainNormal(n1, n2);
+
+        colAVG_A.B = colAVG_B.B = PackNormal(nBlend.X);
+        colAVG_A.A = colAVG_B.A = PackNormal(nBlend.Z);
+    }
+    // 任一侧是洞：不写 .ba。colAVG_A/colAVG_B 的 .ba 已是各自原值
+    // （洞侧 255 保持，非洞侧原法线保持），洞标记不会被抹掉。
+    // ===== [改动2] 结束 =====
 }
 
 
@@ -1419,6 +1438,11 @@ void Terrain::RepairHeightmapEdge()
     for (int32 i = 0; i < _patches.Count(); i++)
     {
         TerrainPatch* patch = _patches[i];
+
+        LOG(Info, "entry: _yOffset={0} _yHeight={1} _global={2} globalOffset={3} globalHeight={4}",
+            patch->GetOffsetY(), patch->GetHeightY(), _global_height_range, _global_yOffset, _global_yHeight);
+
+
         if (!patch->Heightmap.Get())
         {
             LOG(Warning, "RepairHeightmapEdge: Heightmap Texture is NULL.");
@@ -1529,6 +1553,7 @@ void Terrain::RepairHeightmapEdge()
 
     // 遍历 snapshotHeights (原始数据)，确保包含所有内部最高/最低点
     for (const auto& kv : snapshotHeights)
+    //for (const auto& kv : _global_heights)
     {
         const Array<float>& arr = kv.Value;
         for (int32 i = 0; i < arr.Count(); i++)
@@ -1560,7 +1585,7 @@ void Terrain::RepairHeightmapEdge()
         patch->ModifyHeightMap(modArr.Get(), Int2(0, 0), Int2(hmSize, hmSize));
 
         // 清理缓存和物理
-        patch->ClearCache();
+        //patch->ClearCache(); //clear会导致第二次重读出来老数据(重新从纹理显存取，数据好像没更新)
         patch->UpdateCollision();
         patch->UpdateBounds();
     }

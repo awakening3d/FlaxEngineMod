@@ -7,6 +7,9 @@ namespace FlaxEditor.Tools.Terrain.Paint
 
     public static class TerrainSplatmapImporter
     {
+
+        public const string ImageFileFilter = "Image files (*.png;*.tga;*.raw;*.exr;*.jpg;*.bmp)\0*.png;*.tga;*.raw;*.exr;*.jpg;*.bmp\0All files (*.*)\0*.*\0";
+
         // 返回 null = 成功，非 null = 错误信息
         public static string Import(SingleLayerMode mode, string filePath)
         {
@@ -43,9 +46,9 @@ namespace FlaxEditor.Tools.Terrain.Paint
         private static string ApplyToTerrain(Terrain terrain, byte[] pixels, PixelFormat format, int srcW, int srcH, int targetLayer)
         {
             // 格式支持检查
-            if (!IsFormatSupported(format))
+            if (!TerrainImageSampler.IsFormatSupported(format))
             {
-                return $"Unsupported pixel format: {format}. Supported: R8_UNorm, R16_UNorm, R8G8B8A8_UNorm, R8G8B8A8_UNorm_sRGB";
+                return $"Unsupported pixel format: {format}. Supported: R8_UNorm, R16_UNorm, R8G8B8A8_UNorm(_sRGB), B8G8R8A8_UNorm(_sRGB), B8G8R8X8_UNorm(_sRGB)";
             }
 
             int heightmapSize = terrain.HeightmapSize;   // 509
@@ -89,7 +92,9 @@ namespace FlaxEditor.Tools.Terrain.Paint
                             float u = uvStartX + x * inv * uvPerPatchX;
                             float v = uvStartZ + z * inv * uvPerPatchZ;
 
-                            byte value = SampleBilinear(pixels, format, srcW, srcH, u, v);
+                            // splatmap 通道是 byte，采样器返回 [0,1] float，乘 255 再 clamp
+                            byte value = (byte)Mathf.Clamp(
+                                TerrainImageSampler.SampleBilinear(pixels, format, srcW, srcH, u, v) * 255f, 0f, 255f);
 
                             // 只替换目标通道，其他通道保留原值
                             var src = existing[z * heightmapSize + x];
@@ -117,82 +122,14 @@ namespace FlaxEditor.Tools.Terrain.Paint
             return null;   // 成功
         }
 
-        private static bool IsFormatSupported(PixelFormat format)
-        {
-            switch (format)
-            {
-                case PixelFormat.R8_UNorm:
-                case PixelFormat.R16_UNorm:
-                case PixelFormat.R8G8B8A8_UNorm:
-                case PixelFormat.B8G8R8A8_UNorm:
-                case PixelFormat.B8G8R8X8_UNorm:
-                case PixelFormat.R8G8B8A8_UNorm_sRGB:
-                case PixelFormat.B8G8R8A8_UNorm_sRGB:
-                case PixelFormat.B8G8R8X8_UNorm_sRGB:
-                    return true;
-                default:
-                    return false;
-            }
-        }
 
         private static void LogError(string filePath, string message)
         {
             Debug.LogError($"[SplatmapImport] Failed: '{System.IO.Path.GetFileName(filePath)}' - {message}");
         }
 
-        // 双线性采样，uv ∈ [0,1]
-        private static byte SampleBilinear(byte[] pixels, PixelFormat format, int w, int h, float u, float v)
-        {
-            // 夹紧防止越界
-            u = Mathf.Clamp(u, 0f, 1f);
-            v = Mathf.Clamp(v, 0f, 1f);
 
-            float fx = u * (w - 1);
-            float fy = v * (h - 1);
-            int x0 = (int)Math.Floor(fx);
-            int y0 = (int)Math.Floor(fy);
-            int x1 = Math.Min(x0 + 1, w - 1);
-            int y1 = Math.Min(y0 + 1, h - 1);
-            float dx = fx - x0;
-            float dy = fy - y0;
-
-            byte p00 = SampleSingleChannel(pixels, format, w, x0, y0);
-            byte p10 = SampleSingleChannel(pixels, format, w, x1, y0);
-            byte p01 = SampleSingleChannel(pixels, format, w, x0, y1);
-            byte p11 = SampleSingleChannel(pixels, format, w, x1, y1);
-
-            float a = Mathf.Lerp(p00, p10, dx);
-            float b = Mathf.Lerp(p01, p11, dx);
-            return (byte)Mathf.Clamp(Mathf.Lerp(a, b, dy), 0, 255);
-        }
-
-        // 取单通道值（按 format 解析）
-        private static byte SampleSingleChannel(byte[] pixels, PixelFormat format, int width, int x, int y)
-        {
-            int idx = y * width + x;
-            switch (format)
-            {
-                case PixelFormat.R8_UNorm:
-                    return pixels[idx];
-                case PixelFormat.R16_UNorm:
-                    {
-                        int i = idx * 2;
-                        ushort v16 = (ushort)(pixels[i] | (pixels[i + 1] << 8));
-                        return (byte)(v16 >> 8);   // 16 位降到 8 位
-                    }
-                case PixelFormat.R8G8B8A8_UNorm:
-                case PixelFormat.B8G8R8A8_UNorm:
-                case PixelFormat.B8G8R8X8_UNorm:
-                case PixelFormat.R8G8B8A8_UNorm_sRGB:
-                case PixelFormat.B8G8R8A8_UNorm_sRGB:
-                case PixelFormat.B8G8R8X8_UNorm_sRGB:
-                    return pixels[idx * 4];        // 取 R
-                default:
-                    return 0;
-            }
-        }
-
-        private static Terrain GetSelectedTerrain()
+        public static Terrain GetSelectedTerrain()
         {
             var sceneEditing = Editor.Instance.SceneEditing;
             if (sceneEditing.SelectionCount != 1)
