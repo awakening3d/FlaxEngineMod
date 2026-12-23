@@ -1758,3 +1758,26 @@ Flax地形 高度图导入，以及patch接缝修复bug处理
 10. Source\Engine\Terrain\TerrainPatch.cpp
 11. Source\Engine\Terrain\TerrainPatch.h
 
+
+==========================================================================
+Flax地形 terrain系统编译错误修复，import 界面选项, Model SDF 显示
+日期：2026-12-23
+一、 涉及修改文件
+--------------------------------------------------------------------------------------------------------------------------
+1. Source\Editor\Modules\ContentImportingModule.cs
+2. Source\Editor\Modules\UIModule.cs
+3. Source\Editor\Options\ViewportOptions.cs
+4. Source\Engine\Content\Assets\Model.cpp
+5. Source\Engine\Content\Assets\Model.h
+6. Source\Engine\Graphics\Textures\GPUTexture.cpp
+7. Source\Engine\Graphics\Textures\GPUTexture.h
+8. Source\Engine\GraphicsDevice\DirectX\DX11\GPUTextureDX11.cpp
+9. Source\Engine\GraphicsDevice\DirectX\DX12\GPUSwapChainDX12.cpp
+10. Source\Engine\GraphicsDevice\DirectX\DX12\GPUTextureDX12.cpp
+11. Source\Engine\Level\Actors\StaticModel.cpp
+12. Source\Engine\Level\Actors\StaticModel.h
+13. Source\Engine\Terrain\Terrain.cpp
+14. Source\Engine\Terrain\TerrainPatch.cpp
+15. Source\Engine\Terrain\TerrainPatch.h
+16. Source\Engine\Tools\ModelTool\ModelTool.cpp
+17. Source\Engine\Tools\ModelTool\ModelTool.h

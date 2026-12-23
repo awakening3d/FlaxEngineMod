@@ -163,6 +163,7 @@ namespace FlaxEditor.Modules
         private ContextMenuButton _menuToolsBuildNavMesh;
         private ContextMenuButton _menuToolsBuildAllMeshesSDF;
         private ContextMenuButton _menuToolsRepairHeightmapEdge;
+        private ContextMenuButton _menuToolsCenterMeshPivot;
         private ContextMenuButton _menuToolsCancelBuilding;
         private ContextMenuButton _menuToolsProfilerWindow;
         private ContextMenuButton _menuToolsSetTheCurrentSceneViewAsDefault;
@@ -246,6 +247,11 @@ namespace FlaxEditor.Modules
         /// Gets the Help menu.
         /// </summary>
         public MainMenuButton MenuHelp { get; private set; }
+
+        /// <summary>
+        /// Gets the View menu.
+        /// </summary>
+        public MainMenuButton MenuView { get; private set; }
 
         /// <summary>
         /// Fired when the main menu short cut keys are updated. Can be used to update plugin short cut keys.
@@ -758,16 +764,22 @@ namespace FlaxEditor.Modules
             _menuToolsBuildAllMeshesSDF = cm.AddButton("Build all meshes SDF", inputOptions.BuildSDF, Editor.BuildAllMeshesSDF);
             _menuToolsBuildAllMeshesSDF.LinkTooltip("Generates Sign Distance Field texture for all meshes used in loaded scenes. Use with 'F' key pressed to force rebuild SDF for meshes with existing one.");
 
-
+            // repair terrain heightmap edges
             cm.AddSeparator();
             _menuToolsRepairHeightmapEdge = cm.AddButton("Repair Terrain Heightmap Edges", inputOptions.RepairHeightmapEdge, Editor.RepairHeightmapEdge);
-
 
             cm.AddSeparator();
             cm.AddButton("Game Cooker", Editor.Windows.GameCookerWin.FocusOrShow);
             _menuToolsCancelBuilding = cm.AddButton("Cancel building game", () => GameCooker.Cancel());
             cm.AddSeparator();
             _menuToolsProfilerWindow = cm.AddButton("Profiler", inputOptions.ProfilerWindow, () => Editor.Windows.ProfilerWin.FocusOrShow());
+
+            // center mesh pivot
+            cm.AddSeparator();
+            _menuToolsCenterMeshPivot = cm.AddButton("Center Mesh Pivot", null, Editor.CenterMeshPivot);
+
+
+
             cm.AddSeparator();
             _menuToolsSetTheCurrentSceneViewAsDefault = cm.AddButton("Set current scene view as project default", SetTheCurrentSceneViewAsDefault);
             _menuToolsTakeScreenshot = cm.AddButton("Take screenshot", inputOptions.TakeScreenshot, Editor.Windows.TakeScreenshot);
@@ -819,7 +831,17 @@ namespace FlaxEditor.Modules
             cm.AddButton("Twitter", () => Platform.OpenUrl(Constants.TwitterUrl));
             cm.AddSeparator();
             cm.AddButton("Information about Flax", () => new AboutDialog().Show());
+
+            // View
+            MenuView = MainMenu.AddButton("View");
+            cm = MenuView.ContextMenu;
+            var showModelSDF = cm.AddButton("Show Model SDF");
+            showModelSDF.TooltipText = "Sets the visibility of the ModelSDF in the main editor viewport.";
+            showModelSDF.SetAutoCheck(true);
+            showModelSDF.SetChecked(Editor.Options.Options.Viewport.ShowModelSDF);
+            showModelSDF.Clicked += () => Editor.Options.Options.Viewport.ShowModelSDF = showModelSDF.Checked;
         }
+
 
         private void InitWindowDecorations(RootControl mainWindow)
         {
@@ -1141,6 +1163,7 @@ namespace FlaxEditor.Modules
             _menuToolsBuildCSGMesh.Enabled = canEdit;
             _menuToolsBuildNavMesh.Enabled = canEdit;
             _menuToolsRepairHeightmapEdge.Enabled = canEdit;
+            _menuToolsCenterMeshPivot.Enabled = canEdit;
             _menuToolsCancelBuilding.Enabled = GameCooker.IsRunning;
             _menuToolsSetTheCurrentSceneViewAsDefault.Enabled = Level.ScenesCount > 0;
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -1283,6 +1306,7 @@ namespace FlaxEditor.Modules
             MenuScene = null;
             MenuTools = null;
             MenuHelp = null;
+            MenuView = null;
         }
 
         internal void CreateViewportSizingContextMenu(ContextMenu vsMenu, int defaultScaleActiveIndex, int customScaleActiveIndex, bool prefabViewport, Action<ViewportScaleOption> changeView, Action<int, int> changeActiveIndices)

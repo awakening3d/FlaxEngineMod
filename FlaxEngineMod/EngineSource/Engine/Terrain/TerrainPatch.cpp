@@ -2746,7 +2746,6 @@ void TerrainPatch::DrawPhysicsDebug(RenderView& view)
 
 #endif
 
-#if USE_EDITOR
 
 const Array<Vector3>& TerrainPatch::GetCollisionTriangles(bool includeHoles)
 {
@@ -2906,7 +2905,7 @@ void TerrainPatch::GetCollisionTriangles(const BoundingSphere& bounds, Array<Vec
     }
 }
 
-#endif
+
 
 void TerrainPatch::ExtractCollisionGeometry(Array<Float3>& vertexBuffer, Array<int32>& indexBuffer)
 {
