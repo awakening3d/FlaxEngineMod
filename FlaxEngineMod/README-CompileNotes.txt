@@ -1781,3 +1781,36 @@ Flax地形 terrain系统编译错误修复，import 界面选项, Model SDF 显�
 15. Source\Engine\Terrain\TerrainPatch.h
 16. Source\Engine\Tools\ModelTool\ModelTool.cpp
 17. Source\Engine\Tools\ModelTool\ModelTool.h
+
+==========================================================================
+Flax Metaball 系统
+日期：2026-12-27
+一、 涉及修改文件
+--------------------------------------------------------------------------------------------------------------------------
+1. 3DTools\blender_render_6skyface.py
+2. 3DTools\export_metaball.py
+3. 3DTools\export_vertex_color.py
+4. 3DTools\scaleheight.py
+5. Source\Editor\Editor.cs
+6. Source\Editor\Modules\UIModule.cs
+7. Source\Editor\Utilities\MetaballImporter.cs
+8. Source\Editor\Windows\OutputLogWindow.cs
+9. Source\Engine\Debug\DebugDraw.cpp
+10. Source\Engine\Debug\DebugDraw.h
+11. Source\Engine\Utilities\Metaball\Metaball.cpp
+12. Source\Engine\Utilities\Metaball\Metaball.h
+13. Source\Engine\Utilities\Metaball\MetaballBall.cpp
+14. Source\Engine\Utilities\Metaball\MetaballBall.h
+15. Source\Engine\Utilities\Metaball\MetaballCapsule.cpp
+16. Source\Engine\Utilities\Metaball\MetaballCapsule.h
+17. Source\Engine\Utilities\Metaball\MetaballCube.cpp
+18. Source\Engine\Utilities\Metaball\MetaballCube.h
+19. Source\Engine\Utilities\Metaball\MetaballElement.cpp
+20. Source\Engine\Utilities\Metaball\MetaballElement.h
+21. Source\Engine\Utilities\Metaball\MetaballEllipsoid.cpp
+22. Source\Engine\Utilities\Metaball\MetaballEllipsoid.h
+23. Source\Engine\Utilities\Metaball\MetaballField.cpp
+24. Source\Engine\Utilities\Metaball\MetaballField.h
+25. Source\Engine\Utilities\Metaball\MetaballPlane.cpp
+26. Source\Engine\Utilities\Metaball\MetaballPlane.h
+27. Source\Engine\Utilities\Metaball\MetaballTypes.h

@@ -164,6 +164,7 @@ namespace FlaxEditor.Modules
         private ContextMenuButton _menuToolsBuildAllMeshesSDF;
         private ContextMenuButton _menuToolsRepairHeightmapEdge;
         private ContextMenuButton _menuToolsCenterMeshPivot;
+        private ContextMenuButton _menuToolsImportMetaballFamily;
         private ContextMenuButton _menuToolsCancelBuilding;
         private ContextMenuButton _menuToolsProfilerWindow;
         private ContextMenuButton _menuToolsSetTheCurrentSceneViewAsDefault;
@@ -771,13 +772,18 @@ namespace FlaxEditor.Modules
             cm.AddSeparator();
             cm.AddButton("Game Cooker", Editor.Windows.GameCookerWin.FocusOrShow);
             _menuToolsCancelBuilding = cm.AddButton("Cancel building game", () => GameCooker.Cancel());
+
+            // import metaball family
+            cm.AddSeparator();
+            _menuToolsImportMetaballFamily = cm.AddButton("Import Metaball Family", null, Editor.ImportMetaballFamily);
+
+
             cm.AddSeparator();
             _menuToolsProfilerWindow = cm.AddButton("Profiler", inputOptions.ProfilerWindow, () => Editor.Windows.ProfilerWin.FocusOrShow());
 
             // center mesh pivot
             cm.AddSeparator();
             _menuToolsCenterMeshPivot = cm.AddButton("Center Mesh Pivot", null, Editor.CenterMeshPivot);
-
 
 
             cm.AddSeparator();
@@ -1164,6 +1170,7 @@ namespace FlaxEditor.Modules
             _menuToolsBuildNavMesh.Enabled = canEdit;
             _menuToolsRepairHeightmapEdge.Enabled = canEdit;
             _menuToolsCenterMeshPivot.Enabled = canEdit;
+            _menuToolsImportMetaballFamily.Enabled = canEdit;
             _menuToolsCancelBuilding.Enabled = GameCooker.IsRunning;
             _menuToolsSetTheCurrentSceneViewAsDefault.Enabled = Level.ScenesCount > 0;
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

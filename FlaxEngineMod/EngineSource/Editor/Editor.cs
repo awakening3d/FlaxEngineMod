@@ -3,6 +3,7 @@
 using FlaxEditor.Content;
 using FlaxEditor.Content.Settings;
 using FlaxEditor.Content.Thumbnails;
+using FlaxEditor.Content.Import;
 using FlaxEditor.Modules;
 using FlaxEditor.Modules.SourceCodeEditing;
 using FlaxEditor.Options;
@@ -1405,6 +1406,130 @@ namespace FlaxEditor
             //Scene.MarkSceneEdited(scenes);
         }
 
+
+        /// <summary>
+        /// Center Mesh Pivot
+        /// </summary>
+        public void CenterMeshPivot()
+        {
+            // 1. 找到选择的对象
+            var selection = Editor.Instance.SceneEditing.Selection;
+            if (selection == null || selection.Count == 0)
+                return;
+
+            // 2. 遍历，只处理 StaticModel，忽略其他类型和子对象
+            foreach (var node in selection)
+            {
+                if (!(node is FlaxEditor.SceneGraph.ActorNode actorNode))
+                    continue;
+
+                var staticModel = actorNode.Actor as StaticModel;
+                if (staticModel == null)
+                    continue;
+
+                var model = staticModel.Model;
+                if (model == null)
+                    continue;
+
+                if (model.WaitForLoaded())
+                    continue;
+
+                // 1) 对 mesh 做质心变换，对齐所有顶点包围盒
+                // 直接改资产（一对一使用，无需克隆）
+                var mesh = model.LODs[0].Meshes[0];
+                var accessor = new MeshAccessor();
+                if (accessor.LoadMesh(mesh))
+                    continue;
+
+                var positions = accessor.Positions;
+                if (positions == null || positions.Length == 0)
+                    continue;
+
+                // 计算包含所有顶点的最小 AABB 中心
+                Vector3 bboxMin = positions[0];
+                Vector3 bboxMax = positions[0];
+                for (int i = 1; i < positions.Length; i++)
+                {
+                    bboxMin = Vector3.Min(bboxMin, positions[i]);
+                    bboxMax = Vector3.Max(bboxMax, positions[i]);
+                }
+                Vector3 bboxCenter = (bboxMin + bboxMax) * 0.5f;
+
+                if (bboxCenter.LengthSquared < 1e-8f)
+                    continue; // 已在中心
+
+                // 顶点平移 -center
+                for (int i = 0; i < positions.Length; i++)
+                    positions[i] -= bboxCenter;
+
+                // 写回顶点
+                accessor.Positions = positions;
+                // 写回顶点数据并更新网格
+                if (accessor.UpdateMesh(mesh, true))
+                    continue; // 失败则跳过该对象
+
+                // 2) 调整 StaticModel 自身变换参数，保持场景显示一致
+                // 只考虑位移：Position 加上 bboxCenter
+                staticModel.Position += bboxCenter;
+
+                //保存 model asset
+                // 非主线程：带 GPU 数据保存
+                Task.Run(() =>
+                {
+                    if (model.Save(true))
+                        Debug.LogError($"Save mesh failed! Path: '{model.Path}'");
+                });
+                Editor.Instance.Scene.MarkSceneEdited(staticModel.Scene);
+            }
+        }
+
+        /// <summary>
+        /// Import Metaball family
+        /// </summary>
+        public void ImportMetaballFamily()
+        {
+            if (FileSystem.ShowOpenFileDialog( Windows.MainWindow, null, "Metaball files (*.metaball)\0*.metaball\0Text files (*.txt)\0*.txt\0All files (*.*)\0*.*\0", true, "Select files to import", out var files))
+                return;
+
+            if (files != null && files.Length > 0)
+            {
+                var importedActors = new List<Metaball>();
+
+                foreach (string file in files)
+                {
+                    var actor = MetaballImporter.ImportMetaballFamilyFromFile(file);
+                    if (actor != null)
+                    {
+                        importedActors.Add(actor);
+                        Debug.Log($"[MetaballImporter] Imported metaball family from {file}");
+                    }
+                    else
+                    {
+                        Debug.LogWarning($"[MetaballImporter] Failed to import from {file}");
+                    }
+                }
+
+                if (importedActors.Count > 0)
+                {
+                    // 清空当前选择
+                    Editor.Instance.SceneEditing.Deselect();
+
+                    // 收集对应的 SceneGraphNode
+                    var nodes = new List<SceneGraphNode>();
+                    foreach (var actor in importedActors)
+                    {
+                        var node = Editor.Instance.Scene.GetActorNode(actor);
+                        if (node != null)
+                            nodes.Add(node);
+                    }
+
+                    // 批量选中（additive = false，替换当前选择）
+                    if (nodes.Count > 0)
+                        Editor.Instance.SceneEditing.Select(nodes, false);
+                }
+            }
+
+        }
 
         /// <summary>
         /// Builds Nav mesh for all open scenes.
