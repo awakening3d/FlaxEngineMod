@@ -59,6 +59,8 @@ struct DebugSphereCache
 {
     Array<Float3, FixedAllocation<(DEBUG_DRAW_SPHERE_LOD0_RESOLUTION + 1) * 3 * 2>> Vertices;
 
+    //--- have bug ---
+    /*
     void Init(int32 resolution)
     {
         const int32 verticesCount = (resolution + 1) * 3 * 2;
@@ -85,7 +87,33 @@ struct DebugSphereCache
             Vertices[index++] = Float3(0.0f, cosA, sinA);
             Vertices[index++] = Float3(0.0f, cosB, sinB);
         }
+    }*/
+
+
+    void Init(int32 resolution)
+    {
+        Vertices.Resize(resolution * 3 * 2);
+        for (int32 i = 0; i < resolution; i++)
+        {
+            const float a = TWO_PI * (float)i / (float)resolution;
+            const float b = TWO_PI * (float)(i + 1) / (float)resolution;
+            const float sinA = Math::Sin(a);
+            const float cosA = Math::Cos(a);
+            const float sinB = Math::Sin(b);
+            const float cosB = Math::Cos(b);
+
+            Float3* v = Vertices.Get() + i * 6;
+            v[0] = Float3(cosA, sinA, 0.0f); // XY
+            v[1] = Float3(cosB, sinB, 0.0f);
+            v[2] = Float3(cosA, 0.0f, sinA); // XZ
+            v[3] = Float3(cosB, 0.0f, sinB);
+            v[4] = Float3(0.0f, cosA, sinA); // YZ
+            v[5] = Float3(0.0f, cosB, sinB);
+        }
     }
+
+
+
 };
 
 struct DebugLine
@@ -549,7 +577,8 @@ bool DebugDrawService::Init()
     SphereCache[1].Init(DEBUG_DRAW_SPHERE_LOD1_RESOLUTION);
     SphereCache[2].Init(DEBUG_DRAW_SPHERE_LOD2_RESOLUTION);
 
-    // Init wireframe circle cache
+    // --- have bug ---
+    /* // Init wireframe circle cache
     int32 index = 0;
     float step = TWO_PI / (float)DEBUG_DRAW_CIRCLE_RESOLUTION;
     for (float a = 0.0f; a < TWO_PI; a += step)
@@ -563,6 +592,19 @@ bool DebugDrawService::Init()
         CircleCache[index++] = Float3(cosA, sinA, 0.0f);
         CircleCache[index++] = Float3(cosB, sinB, 0.0f);
     }
+    */ 
+
+    // Init wireframe circle cache
+    for (int32 i = 0; i < DEBUG_DRAW_CIRCLE_RESOLUTION; i++)
+    {
+        const float a = TWO_PI * (float)i / (float)DEBUG_DRAW_CIRCLE_RESOLUTION;
+        const float b = TWO_PI * (float)(i + 1) / (float)DEBUG_DRAW_CIRCLE_RESOLUTION;
+
+        CircleCache[i * 2 + 0] = Float3(Math::Cos(a), Math::Sin(a), 0.0f);
+        CircleCache[i * 2 + 1] = Float3(Math::Cos(b), Math::Sin(b), 0.0f);
+    }
+
+
 
     // Init triangle sphere cache
     {
