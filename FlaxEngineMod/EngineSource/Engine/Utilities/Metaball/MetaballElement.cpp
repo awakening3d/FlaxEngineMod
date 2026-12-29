@@ -3,11 +3,16 @@
 void MetaballElement::Prepare()
 {
     _invRotation = Quaternion::Invert(Rotation);
+
+    // Blender 导出镜像对象时 Scale 会出现负值，倒数必须按绝对值取；
+    // 各形状关于自身轴对称，镜像不改变形状。0 仍然保持 0 的语义。
+    const Vector3 aScale(Math::Abs(Scale.X), Math::Abs(Scale.Y), Math::Abs(Scale.Z));
     _invScale = Vector3(
-        Scale.X > ZeroTolerance ? 1.0f / Scale.X : 0.0f,
-        Scale.Y > ZeroTolerance ? 1.0f / Scale.Y : 0.0f,
-        Scale.Z > ZeroTolerance ? 1.0f / Scale.Z : 0.0f);
+        aScale.X > ZeroTolerance ? 1.0f / aScale.X : 0.0f,
+        aScale.Y > ZeroTolerance ? 1.0f / aScale.Y : 0.0f,
+        aScale.Z > ZeroTolerance ? 1.0f / aScale.Z : 0.0f);
 }
+
 
 void MetaballElement::CombineWithParent(const Transform& parent, Vector3& outPosition, Quaternion& outRotation, Vector3& outScale) const
 {
@@ -46,3 +51,20 @@ void MetaballElement::UpdateWorldAABB()
     }
     _worldAABB = box;
 }
+
+
+float MetaballElement::SurfaceRadiusFromThreshold(float radius, float stiffness, float threshold)
+{
+    if (radius <= 0.0f)
+        return 0.0f;
+    if (threshold <= 0.0f)
+        return radius;
+
+    const float s = Math::Abs(stiffness);
+    if (s <= threshold)
+        return 0.0f;
+
+    const float k = 1.0f - Math::Pow(threshold / s, 1.0f / 3.0f);
+    return radius * Math::Sqrt(Math::Max(0.0f, k));
+}
+

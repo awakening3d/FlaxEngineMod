@@ -17,15 +17,11 @@ API_CLASS(NoSpawn) class FLAXENGINE_API MetaballBall : public MetaballElement
     }
 
 public:
-    /// <summary>The ball radius.</summary>
-    API_FIELD(Attributes = "EditorOrder(60), EditorDisplay(\"Metaball\")")
-        float Radius = 1.0f;
-
     MetaballElementType GetType() const override { return MetaballElementType::Ball; }
-    float GetInfluenceRadius() const override { return Radius; }
+    float GetInfluenceRadius() const override { return _Radius; }
     void Prepare() override;
     float Evaluate(const Vector3& worldPoint) const override;
 #if USE_EDITOR
-    void DebugDraw(const Transform* parentTransform = nullptr) const override;
+    void DebugDraw(const Transform* parentTransform = nullptr, float threshold = DEFAULT_Threshold) const override;
 #endif
 };

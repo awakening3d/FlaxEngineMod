@@ -219,7 +219,8 @@ namespace FlaxEditor.Content.Import
             elem.Rotation = ConvertRotation(rot);
 
             elem.Scale = ParseVec3(f, "scale", Vector3.One);
-            elem.Stiffness = ParseFloat(f, "stiffness", 1f);
+            elem.Stiffness = ParseFloat(f, "stiffness", 2f);
+            elem.Radius = ParseFloat(f, "radius", 2f) * UnitScale;
         }
 
         private static void ApplyTypeFields(Dictionary<string, string> f, MetaballElement elem, MetaballElementType type)
@@ -227,25 +228,22 @@ namespace FlaxEditor.Content.Import
             switch (type)
             {
                 case MetaballElementType.Ball:
-                    if (elem is MetaballBall ball)
-                        ball.Radius = ParseFloat(f, "radius", 1f) * UnitScale;
+                    //if (elem is MetaballBall ball)
                     break;
 
                 case MetaballElementType.Capsule:
                     if (elem is MetaballCapsule cap)
-                    {
-                        cap.Radius = ParseFloat(f, "radius", 1f) * UnitScale;
                         cap.SizeX = ParseFloat(f, "size_x", 1f) * UnitScale;
-                    }
                     break;
 
                 case MetaballElementType.Ellipsoid:
                     if (elem is MetaballEllipsoid ell)
                     {
+                        // 椭球的 radius 使用特殊，是相乘，所以 UnitScale 已经在 radius 上了
                         ell.Size = new Vector3(
-                            ParseFloat(f, "size_x", 1f) * UnitScale,
-                            ParseFloat(f, "size_y", 1f) * UnitScale,
-                            ParseFloat(f, "size_z", 1f) * UnitScale);
+                            ParseFloat(f, "size_x", 1f),
+                            ParseFloat(f, "size_y", 1f),
+                            ParseFloat(f, "size_z", 1f));
                     }
                     break;
 
@@ -256,7 +254,6 @@ namespace FlaxEditor.Content.Import
                             ParseFloat(f, "size_x", 1f) * UnitScale,
                             ParseFloat(f, "size_y", 1f) * UnitScale,
                             ParseFloat(f, "size_z", 1f) * UnitScale);
-                        cube.Radius = ParseFloat(f, "radius", 1f) * UnitScale;
                     }
                     break;
 
@@ -265,14 +262,9 @@ namespace FlaxEditor.Content.Import
                     {
                         plane.SizeX = ParseFloat(f, "size_x", 1f) * UnitScale;
                         plane.SizeY = ParseFloat(f, "size_y", 1f) * UnitScale;
-                        plane.Radius = ParseFloat(f, "radius", 1f) * UnitScale;
                     }
                     break;
             }
         }
-
-
-
-
     }
 }

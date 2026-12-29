@@ -1814,3 +1814,11 @@ Flax Metaball 系统
 25. Source\Engine\Utilities\Metaball\MetaballPlane.cpp
 26. Source\Engine\Utilities\Metaball\MetaballPlane.h
 27. Source\Engine\Utilities\Metaball\MetaballTypes.h
+
+==========================================================================
+Flax Metaball 系统完善
+日期：2026-12-29
+一、 涉及修改文件
+--------------------------------------------------------------------------------------------------------------------------
+...
+

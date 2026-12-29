@@ -7,7 +7,18 @@ MetaballField::~MetaballField()
     Elements.Clear();
 }
 
-void MetaballField::Prepare()
+
+const float MIN_CELLSIZE = 0.1f;
+
+/// 设置格子大小
+/// 注意：调用SetCellSize之后，必须调用 Prepare() / BuildGrid() 网格才会真正更新
+void MetaballField::SetCellSize(float value)
+{
+    _cellSize = Math::Max(value, MIN_CELLSIZE);
+    _invCellSize = 1.0f / _cellSize;
+}
+
+void MetaballField::Prepare(bool bAutoCellSize) 
 {
     if (Elements.IsEmpty())
     {
@@ -16,22 +27,28 @@ void MetaballField::Prepare()
         return;
     }
 
-    // 元素预处理 + 合并世界包围盒 + 找最小影响半径
+    // 元素预处理 + 合并世界包围盒 + 找平均影响半径
     bool first = true;
-    float minRadius = MAX_float;
+    float sumRadius = 0.0f;
+    int count = Elements.Count();
     for (auto* e : Elements)
     {
         e->Prepare();
         const BoundingBox& box = e->GetWorldAABB();
         if (first) { _bounds = box; first = false; }
         else _bounds.Merge(box);
-        minRadius = Math::Min(minRadius, e->GetInfluenceRadius());
+        const Vector3 s = e->Scale;
+        const float maxScale = Math::Max(Math::Abs(s.X), Math::Max(Math::Abs(s.Y), Math::Abs(s.Z)));
+        sumRadius += e->GetInfluenceRadius() * maxScale;
     }
+    float avgRadius = sumRadius / count;
 
-    // 格子大小取最小影响半径，避免一个元素跨太多格
-    _cellSize = Math::Max(minRadius, 0.1f);
-    _invCellSize = 1.0f / _cellSize;
-
+    // 格子大小取平均影响半径，避免一个元素跨太多格
+    if (bAutoCellSize)
+    {
+        _cellSize = Math::Max(avgRadius, MIN_CELLSIZE);
+        _invCellSize = 1.0f / _cellSize;
+    }
     BuildGrid();
 }
 
@@ -39,17 +56,42 @@ void MetaballField::BuildGrid()
 {
     _grid.Clear();
 
+    // 1) 格子尺寸必须有效，否则下面所有 floor() 都会坏
+    if (!(_invCellSize > 0.0f))
+    {
+        _cellSize = MIN_CELLSIZE;
+        _invCellSize = 1.0f / _cellSize;
+    }
+
+    // 2) 单元素每轴最多登记的格子数，超限视为盒/格异常，跳过（否则三重循环会卡死主线程）
+    const float MaxCellsPerAxis = 64.0f;
+    const float MaxCellIndex = 1048576.0f;      // PackCell 每轴 21 位范围
+
     for (int32 i = 0; i < Elements.Count(); i++)
     {
         const BoundingBox& box = Elements[i]->GetWorldAABB();
 
-        // 该元素 AABB 覆盖的所有格子
-        const int32 minX = (int32)Math::Floor(box.Minimum.X * _invCellSize);
-        const int32 minY = (int32)Math::Floor(box.Minimum.Y * _invCellSize);
-        const int32 minZ = (int32)Math::Floor(box.Minimum.Z * _invCellSize);
-        const int32 maxX = (int32)Math::Floor(box.Maximum.X * _invCellSize);
-        const int32 maxY = (int32)Math::Floor(box.Maximum.Y * _invCellSize);
-        const int32 maxZ = (int32)Math::Floor(box.Maximum.Z * _invCellSize);
+        // 先在 float 域算格子坐标，避免 NaN / 超大值 cast 成 INT_MIN/INT_MAX
+        const Vector3 cmin = box.Minimum * _invCellSize;
+        const Vector3 cmax = box.Maximum * _invCellSize;
+        const Vector3 span = cmax - cmin;
+
+        // !(x >= 0) 同时挡掉 NaN 和负跨度
+        if (!(span.X >= 0.0f) || !(span.Y >= 0.0f) || !(span.Z >= 0.0f))
+            continue;
+        if (span.X > MaxCellsPerAxis || span.Y > MaxCellsPerAxis || span.Z > MaxCellsPerAxis)
+            continue;
+        if (Math::Abs(cmin.X) > MaxCellIndex || Math::Abs(cmax.X) > MaxCellIndex ||
+            Math::Abs(cmin.Y) > MaxCellIndex || Math::Abs(cmax.Y) > MaxCellIndex ||
+            Math::Abs(cmin.Z) > MaxCellIndex || Math::Abs(cmax.Z) > MaxCellIndex)
+            continue;
+
+        const int32 minX = (int32)Math::Floor(cmin.X);
+        const int32 minY = (int32)Math::Floor(cmin.Y);
+        const int32 minZ = (int32)Math::Floor(cmin.Z);
+        const int32 maxX = (int32)Math::Floor(cmax.X);
+        const int32 maxY = (int32)Math::Floor(cmax.Y);
+        const int32 maxZ = (int32)Math::Floor(cmax.Z);
 
         for (int32 x = minX; x <= maxX; x++)
             for (int32 y = minY; y <= maxY; y++)
@@ -70,6 +112,7 @@ void MetaballField::BuildGrid()
                 }
     }
 }
+
 
 const Array<int32>* MetaballField::FindCellElements(const Vector3& p) const
 {
@@ -141,7 +184,12 @@ void MetaballField::DebugDraw(const Transform* parentTransform) const
                 if (field >= Threshold) // inside
                 {
                     const float t = Math::Saturate((field - Threshold) / Math::Max(Threshold, 0.001f));
-                    color = Color::Lerp(colorZero, colorInside, 1);
+                    color = Color::Lerp(colorZero, colorInside, t);
+                    //DEBUG_DRAW_POINT(worldPos, MetaballDebugPointRadius, color, 0, true);
+                    // 一点画成一根短线：2 顶点 vs DrawPoint 的 96 顶点，约 44 倍便宜，颜色各自独立
+                    DEBUG_DRAW_LINE(worldPos - Vector3(MetaballDebugPointRadius, 0.0f, 0.0f),
+                        worldPos + Vector3(MetaballDebugPointRadius, 0.0f, 0.0f),
+                        color, 0, true);
                 }
                 else
                 {
@@ -149,7 +197,6 @@ void MetaballField::DebugDraw(const Transform* parentTransform) const
                     color = Color::Lerp(colorOutside, colorZero, 0);
                 }
 
-                DEBUG_DRAW_POINT(worldPos, MetaballDebugPointRadius, color, 0, true);
             }
         }
     }

@@ -553,6 +553,7 @@ API_CLASS(Static) class FLAXENGINE_API DebugDraw
     /// <param name="duration">The duration (in seconds). Use 0 to draw it only once.</param>
     /// <param name="depthTest">If set to <c>true</c> depth test will be performed, otherwise depth will be ignored.</param>
     API_FUNCTION() static void DrawWireBox(const BoundingBox& box, const Color& color = Color::White, float duration = 0.0f, bool depthTest = true);
+    API_FUNCTION() static void DrawWireBoxTransformed(const BoundingBox& box, const Color& color = Color::White, float duration = 0.0f, bool depthTest = true, const Matrix* transform = nullptr);
 
     /// <summary>
     /// Draws the wireframe frustum.

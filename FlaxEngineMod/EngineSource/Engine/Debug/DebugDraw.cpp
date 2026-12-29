@@ -42,7 +42,7 @@
 #define DEBUG_DRAW_SPHERE_LOD1_SCREEN_SIZE 0.08f
 #define DEBUG_DRAW_SPHERE_LOD2_RESOLUTION 8
 //
-#define DEBUG_DRAW_CIRCLE_RESOLUTION 32
+#define DEBUG_DRAW_CIRCLE_RESOLUTION 8
 #define DEBUG_DRAW_CIRCLE_LINES_COUNT DEBUG_DRAW_CIRCLE_RESOLUTION
 #define DEBUG_DRAW_CIRCLE_VERTICES DEBUG_DRAW_CIRCLE_LINES_COUNT * 2
 //
@@ -1314,13 +1314,23 @@ void DebugDraw::DrawBezier(const Vector3& p1, const Vector3& p2, const Vector3& 
     }
 }
 
+
 void DebugDraw::DrawWireBox(const BoundingBox& box, const Color& color, float duration, bool depthTest)
+{
+    DrawWireBoxTransformed(box, color, duration, depthTest);
+}
+
+void DebugDraw::DrawWireBoxTransformed(const BoundingBox& box, const Color& color, float duration, bool depthTest, const Matrix* transform)
 {
     // Get corners
     Vector3 corners[8];
     box.GetCorners(corners);
     for (Vector3& c : corners)
+    {
         c -= Context->Origin;
+        if (transform != nullptr)
+            c = Float3::Transform(c, *transform);
+    }
 
     // Draw lines
     PROFILE_MEM(EngineDebug);
@@ -1349,46 +1359,49 @@ void DebugDraw::DrawWireBox(const BoundingBox& box, const Color& color, float du
     }
 }
 
-void DebugDraw::DrawWireFrustum(const BoundingFrustum& frustum, const Color& color, float duration, bool depthTest)
-{
-    // Get corners
-    Vector3 corners[8];
-    frustum.GetCorners(corners);
-    for (Vector3& c : corners)
-        c -= Context->Origin;
-
-    // Draw lines
-    PROFILE_MEM(EngineDebug);
-    auto& debugDrawData = depthTest ? Context->DebugDrawDepthTest : Context->DebugDrawDefault;
-    if (duration > 0)
-    {
-        DebugLine l = { Float3::Zero, Float3::Zero, Color32(color), duration };
-        for (uint32 i = 0; i < ARRAY_COUNT(BoxLineIndicesCache);)
-        {
-            l.Start = corners[BoxLineIndicesCache[i++]];
-            l.End = corners[BoxLineIndicesCache[i++]];
-            debugDrawData.DefaultLines.Add(l);
-        }
-    }
-    else
-    {
-        // TODO: draw lines as strips to reuse vertices with a single draw call
-        Vertex l = { Float3::Zero, Color32(color) };
-        for (uint32 i = 0; i < ARRAY_COUNT(BoxLineIndicesCache);)
-        {
-            l.Position = corners[BoxLineIndicesCache[i++]];
-            debugDrawData.OneFrameLines.Add(l);
-            l.Position = corners[BoxLineIndicesCache[i++]];
-            debugDrawData.OneFrameLines.Add(l);
-        }
-    }
-}
 
 void DebugDraw::DrawWireBox(const OrientedBoundingBox& box, const Color& color, float duration, bool depthTest)
 {
     // Get corners
     Vector3 corners[8];
     box.GetCorners(corners);
+    for (Vector3& c : corners)
+        c -= Context->Origin;
+
+    // Draw lines
+    PROFILE_MEM(EngineDebug);
+    auto& debugDrawData = depthTest ? Context->DebugDrawDepthTest : Context->DebugDrawDefault;
+    if (duration > 0)
+    {
+        DebugLine l = { Float3::Zero, Float3::Zero, Color32(color), duration };
+        for (uint32 i = 0; i < ARRAY_COUNT(BoxLineIndicesCache);)
+        {
+            l.Start = corners[BoxLineIndicesCache[i++]];
+            l.End = corners[BoxLineIndicesCache[i++]];
+            debugDrawData.DefaultLines.Add(l);
+        }
+    }
+    else
+    {
+        // TODO: draw lines as strips to reuse vertices with a single draw call
+        Vertex l = { Float3::Zero, Color32(color) };
+        for (uint32 i = 0; i < ARRAY_COUNT(BoxLineIndicesCache);)
+        {
+            l.Position = corners[BoxLineIndicesCache[i++]];
+            debugDrawData.OneFrameLines.Add(l);
+            l.Position = corners[BoxLineIndicesCache[i++]];
+            debugDrawData.OneFrameLines.Add(l);
+        }
+    }
+}
+
+
+
+void DebugDraw::DrawWireFrustum(const BoundingFrustum& frustum, const Color& color, float duration, bool depthTest)
+{
+    // Get corners
+    Vector3 corners[8];
+    frustum.GetCorners(corners);
     for (Vector3& c : corners)
         c -= Context->Origin;
 
@@ -1921,7 +1934,17 @@ void DebugDraw::DrawWireCapsuleTransformed(const Vector3& position, const Quater
     // Check if has no length (just sphere)
     if (length < ZeroTolerance)
     {
-        DrawWireSphere(BoundingSphere(position, radius), color, duration, depthTest);
+        Matrix rotation, translation, world;
+        Matrix::RotationQuaternion(orientation, rotation);
+        Matrix::Translation(position - Context->Origin, translation);
+        Matrix::Multiply(rotation, translation, world);
+        if (transform != nullptr)
+        {
+            Matrix tmp;
+            Matrix::Multiply(*transform, world, tmp);
+            world = tmp;
+        }
+        DrawWireSphereTransformed(BoundingSphere(Context->Origin, radius), color, duration, depthTest, &world);
     }
     else
     {

@@ -25,15 +25,11 @@ public:
     API_FIELD(Attributes="EditorOrder(61), EditorDisplay(\"Metaball\")")
     float SizeY = 1.0f;
 
-    /// <summary>The falloff radius.</summary>
-    API_FIELD(Attributes="EditorOrder(62), EditorDisplay(\"Metaball\")")
-    float Radius = 1.0f;
-
     MetaballElementType GetType() const override { return MetaballElementType::Plane; }
-    float GetInfluenceRadius() const override { return Math::Max(SizeX, SizeY) + Radius; }
+    float GetInfluenceRadius() const override { return Math::Max(SizeX, SizeY) + _Radius; }
     void Prepare() override;
     float Evaluate(const Vector3& worldPoint) const override;
 #if USE_EDITOR
-    void DebugDraw(const Transform* parentTransform = nullptr) const override;
+    void DebugDraw(const Transform* parentTransform = nullptr, float threshold = DEFAULT_Threshold) const override;
 #endif
 };

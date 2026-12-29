@@ -3,8 +3,8 @@ import os
 import math
 from mathutils import Vector, Quaternion, Matrix
 
-OUT_PATH = r"N:\GaeaBuild\metaball.txt"
-PRECISION = 1   # 小数位数，可改
+OUT_PATH = r"N:\GaeaBuild\metaball.metaball"
+PRECISION = 2   # 小数位数，可改
 
 _PI = 3.141592653589793
 
@@ -140,8 +140,24 @@ def _format_element(ob, elem, elem_index, world_loc, world_rot, world_scale, loc
     pos_world = _elem_world_pos(elem, world_loc, world_rot, world_scale)
     pos_out = _convert_pos(pos_world)
     rot_out = _convert_quat(local_rot)
-    scale_out = _convert_scale(local_scale)
-    #scale_out = local_scale
+
+
+    # 导出+导入组合后的净轴向对应：Flax local (X,Y,Z) = Blender local (X, Z, -Y)
+    # 胶囊轴是 local X，置换下不变，所以看不出；plane 的薄向是 Blender local Z，
+    # 会被搬到 local Y，于是在引擎里立起来。
+    # 只在 plane 上补一个绕自身 local X 的 +90°，把薄向搬回 local Z。
+    if elem.type == 'PLANE':
+        rot_out = (rot_out @ Quaternion((1.0, 0.0, 0.0), math.pi * 0.5)).normalized()
+        
+        
+        
+    # 其它类型的局部轴是 H 置换过的，所以 scale 跟着 (x, z, y) 置换；
+    # plane 的局部轴已经被上面那个 +90° 补回 Blender 原样，scale 就要写原值。
+    if elem.type == 'PLANE':
+        scale_out = local_scale
+    else:
+        scale_out = _convert_scale(local_scale)        
+        
 
     stiffness = elem.stiffness
     if elem.use_negative:
@@ -159,39 +175,41 @@ def _format_element(ob, elem, elem_index, world_loc, world_rot, world_scale, loc
 
     if elem.type == 'BALL':
         return prefix + (
+            f"stiffness: {_fmt(stiffness)}, "    
             f"radius: {_fmt(elem.radius)}, "
-            f"stiffness: {_fmt(stiffness)}, "
             f"volume: {_fmt(volume)}"
         )
     elif elem.type == 'CAPSULE':
         return prefix + (
+            f"stiffness: {_fmt(stiffness)}, "    
             f"radius: {_fmt(elem.radius)}, "
             f"size_x: {_fmt(elem.size_x)}, "
-            f"stiffness: {_fmt(stiffness)}, "
             f"volume: {_fmt(volume)}"
         )
     elif elem.type == 'ELLIPSOID':
         return prefix + (
+            f"stiffness: {_fmt(stiffness)}, "    
+            f"radius: {_fmt(elem.radius)}, "
             f"size_x: {_fmt(elem.size_x)}, "
             f"size_y: {_fmt(elem.size_y)}, "
             f"size_z: {_fmt(elem.size_z)}, "
-            f"stiffness: {_fmt(stiffness)}, "
             f"volume: {_fmt(volume)}"
         )
     elif elem.type == 'CUBE':
         return prefix + (
+            f"stiffness: {_fmt(stiffness)}, "    
+            f"radius: {_fmt(elem.radius)}, "
             f"size_x: {_fmt(elem.size_x)}, "
             f"size_y: {_fmt(elem.size_y)}, "
             f"size_z: {_fmt(elem.size_z)}, "
-            f"stiffness: {_fmt(stiffness)}, "
             f"volume: {_fmt(volume)}"
-        )
+        )        
     elif elem.type == 'PLANE':
         return prefix + (
+            f"stiffness: {_fmt(stiffness)}, "
+            f"radius: {_fmt(elem.radius)}, "    
             f"size_x: {_fmt(elem.size_x)}, "
             f"size_y: {_fmt(elem.size_y)}, "
-            f"radius: {_fmt(elem.radius)}, "
-            f"stiffness: {_fmt(stiffness)}, "
             f"volume: {_fmt(volume)}"
         )
     return None

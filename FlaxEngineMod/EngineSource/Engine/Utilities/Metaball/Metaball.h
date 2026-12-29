@@ -4,6 +4,7 @@
 #include "MetaballField.h"
 #include "MetaballElement.h"
 
+
 /// <summary>
 /// Metaball family actor. Holds a list of metaball elements and provides point-inside queries.
 /// </summary>
@@ -16,10 +17,19 @@ private:
 
 public:
     /// <summary>
-    /// Global threshold. Point is inside when accumulated field value >= threshold.
+    /// Gets the global threshold. Point is inside when accumulated field value >= threshold.
     /// </summary>
-    API_FIELD(Attributes = "EditorOrder(10), Limit(0.0f, 100.0f, 0.01f), EditorDisplay(\"Metaball\")")
-        float Threshold = 0.6f;
+    API_PROPERTY(Attributes = "EditorOrder(10), DefaultValue( 0.6f ), Limit(0.0f, 100.0f, 0.01f), EditorDisplay(\"Metaball\")")
+    FORCE_INLINE float GetThreshold() const
+    {
+        return _field != nullptr ? _field->Threshold : DEFAULT_Threshold;
+    }
+
+    /// <summary>
+    /// Sets the global threshold.
+    /// </summary>
+    API_PROPERTY() void SetThreshold(float value);
+
 
     ~Metaball();
 
@@ -107,7 +117,9 @@ protected:
     void OnTransformChanged() override;
 #if USE_EDITOR
     BoundingBox GetEditorBox() const override;
+    void OnDebugDraw() override;
     void OnDebugDrawSelected() override;
+    void DrawElementWires();
 #endif
     void Serialize(SerializeStream& stream, const void* otherObj) override;
     void Deserialize(DeserializeStream& stream, ISerializeModifier* modifier) override;

@@ -7,20 +7,27 @@
 #include "Engine/Level/Scene/Scene.h"
 #include "Engine/Serialization/Serialization.h"
 #if USE_EDITOR
-#include "Engine/Debug/DebugDraw.h"
+    #include "Engine/Debug/DebugDraw.h"
+    #include "Engine/Level/Actors/StaticModel.h"
 #endif
 
 Metaball::Metaball(const SpawnParams& params)
     : Actor(params)
 {
     _field = New<MetaballField>();
-    _field->Threshold = Threshold;
 }
 
 Metaball::~Metaball()
 {
     Delete(_field);
     _field = nullptr;
+}
+
+
+void Metaball::SetThreshold(float value)
+{
+    if (_field != nullptr)
+        _field->Threshold = value;
 }
 
 // ==================== 元素管理 ====================
@@ -104,7 +111,6 @@ void Metaball::PrepareIfDirty() const
     if (!self->_dirty)
         return;
 
-    self->_field->Threshold = self->Threshold;
     self->_field->Prepare();          // 遍历元素 e->Prepare()，算 _aabb / _worldAABB，合并 _bounds，建 _grid
     self->_dirty = false;
 }
@@ -133,7 +139,6 @@ void Metaball::OnEnable()
 {
     Actor::OnEnable();
 
-    _field->Threshold = Threshold;
     _dirty = true;
 }
 
@@ -157,11 +162,9 @@ BoundingBox Metaball::GetEditorBox() const
     return _field->GetBounds();
 }
 
-void Metaball::OnDebugDrawSelected()
+void Metaball::DrawElementWires()
 {
-    Actor::OnDebugDrawSelected();
-
-    if (_field == nullptr)
+    if (_field == nullptr || _field->Elements.IsEmpty())
         return;
 
     PrepareIfDirty();
@@ -170,13 +173,38 @@ void Metaball::OnDebugDrawSelected()
     for (const MetaballElement* elem : _field->Elements)
     {
         if (elem != nullptr)
-            elem->DebugDraw(&parentTransform);
+            elem->DebugDraw(&parentTransform, _field->Threshold);
     }
+}
 
-    _field->DebugDraw(&parentTransform);
+void Metaball::OnDebugDraw()
+{
+    Actor::OnDebugDraw();
+
+    // drawScenes == true 时才会走到这里：未选中也能看到线框
+    DrawElementWires();
+}
+
+void Metaball::OnDebugDrawSelected()
+{
+    Actor::OnDebugDrawSelected();
+
+    if (_field == nullptr)
+        return;
+
+    // 选中路径一定执行，线框在这里兜一层，保证选中时可见
+    DrawElementWires();
+
+    // 点云：跟 StaticModel 的 SDF 调试开关联动
+    if (StaticModel::GetShowModelSDF())
+        _field->DebugDraw(&GetTransform());
 
     DebugDraw::DrawWireBox(_field->GetBounds(), Color::Yellow);
 }
+
+
+
+
 #endif
 
 void Metaball::Serialize(SerializeStream& stream, const void* otherObj)
@@ -186,7 +214,9 @@ void Metaball::Serialize(SerializeStream& stream, const void* otherObj)
 
     SERIALIZE_GET_OTHER_OBJ(Metaball);
 
-    SERIALIZE(Threshold);
+    // 手动序列化 Threshold（_field 里的数据）
+    stream.JKEY("Threshold");
+    stream.Float(GetThreshold());
 }
 
 void Metaball::Deserialize(DeserializeStream& stream, ISerializeModifier* modifier)
@@ -194,8 +224,10 @@ void Metaball::Deserialize(DeserializeStream& stream, ISerializeModifier* modifi
     // Base
     Actor::Deserialize(stream, modifier);
 
+    // 读 Threshold
+    float Threshold = GetThreshold();
     DESERIALIZE(Threshold);
-
-    _field->Threshold = Threshold;
+    SetThreshold(Threshold);
+   
     _dirty = true;
 }
