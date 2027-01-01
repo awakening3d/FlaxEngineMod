@@ -1787,15 +1787,15 @@ Flax Metaball 系统
 日期：2026-12-27
 一、 涉及修改文件
 --------------------------------------------------------------------------------------------------------------------------
-1. 3DTools\blender_render_6skyface.py
-2. 3DTools\export_metaball.py
-3. 3DTools\export_vertex_color.py
-4. 3DTools\scaleheight.py
-5. Source\Editor\Editor.cs
-6. Source\Editor\Modules\UIModule.cs
-7. Source\Editor\Utilities\MetaballImporter.cs
-8. Source\Editor\Windows\OutputLogWindow.cs
-9. Source\Engine\Debug\DebugDraw.cpp
+1.  3DTools\blender_render_6skyface.py
+2.  3DTools\export_metaball.py
+3.  3DTools\export_vertex_color.py
+4.  3DTools\scaleheight.py
+5.  Source\Editor\Editor.cs
+6.  Source\Editor\Modules\UIModule.cs
+7.  Source\Editor\Utilities\MetaballImporter.cs
+8.  Source\Editor\Windows\OutputLogWindow.cs
+9.  Source\Engine\Debug\DebugDraw.cpp
 10. Source\Engine\Debug\DebugDraw.h
 11. Source\Engine\Utilities\Metaball\Metaball.cpp
 12. Source\Engine\Utilities\Metaball\Metaball.h
@@ -1828,3 +1828,40 @@ Flax DebugDraw bug 修复
 --------------------------------------------------------------------------------------------------------------------------
 1. Source\Engine\Debug\DebugDraw.cpp
 
+==========================================================================
+Flax Metaball 系统基本完成, 粒子系统整合, Particle system integration
+日期：2027-1-1
+一、 涉及修改文件
+--------------------------------------------------------------------------------------------------------------------------
+1.  3DTools\export_metaball.py
+2.  Source\Editor\Surface\Archetypes\Textures.cs
+3.  Source\Engine\Graphics\Materials\MaterialParams.cpp
+4.  Source\Engine\Graphics\Materials\MaterialParams.h
+5.  Source\Engine\Particles\MetaballFieldSampler.cpp
+6.  Source\Engine\Particles\MetaballFieldSampler.h
+7.  Source\Engine\Particles\Graph\CPU\ParticleEmitterGraph.CPU.Particles.cpp
+8.  Source\Engine\Particles\Graph\GPU\ParticleEmitterGraph.GPU.h
+9.  Source\Engine\Particles\Graph\GPU\ParticleEmitterGraph.GPU.Textures.cpp
+10. Source\Engine\Utilities\Metaball\Metaball.cpp
+11. Source\Engine\Utilities\Metaball\Metaball.h
+12. Source\Engine\Utilities\Metaball\MetaballBall.cpp
+13. Source\Engine\Utilities\Metaball\MetaballBall.h
+14. Source\Engine\Utilities\Metaball\MetaballCapsule.cpp
+15. Source\Engine\Utilities\Metaball\MetaballCapsule.h
+16. Source\Engine\Utilities\Metaball\MetaballCube.cpp
+17. Source\Engine\Utilities\Metaball\MetaballCube.h
+18. Source\Engine\Utilities\Metaball\MetaballElement.cpp
+19. Source\Engine\Utilities\Metaball\MetaballElement.h
+20. Source\Engine\Utilities\Metaball\MetaballEllipsoid.cpp
+21. Source\Engine\Utilities\Metaball\MetaballEllipsoid.h
+22. Source\Engine\Utilities\Metaball\MetaballField.cpp
+23. Source\Engine\Utilities\Metaball\MetaballField.h
+24. Source\Engine\Utilities\Metaball\MetaballFieldGpuSource.cpp
+25. Source\Engine\Utilities\Metaball\MetaballFieldGpuSource.h
+26. Source\Engine\Utilities\Metaball\MetaballPlane.cpp
+27. Source\Engine\Utilities\Metaball\MetaballPlane.h
+28. Source\Engine\Utilities\Metaball\MetaballTypes.h
+29. Source\Engine\Visject\ShaderGraph.cpp
+30. Source\Engine\Visject\ShaderGraph.h
+31. Source\Engine\Visject\ShaderGraphUtilities.cpp
+32. Source\Shaders\Utils\MetaballField.hlsl

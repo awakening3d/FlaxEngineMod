@@ -1452,6 +1452,28 @@ SerializedMaterialParam& ShaderGenerator::findOrAddGlobalSDF()
     return param;
 }
 
+
+SerializedMaterialParam& ShaderGenerator::findOrAddMetaballField()
+{
+    for (int32 i = 0; i < _parameters.Count(); i++)
+    {
+        SerializedMaterialParam& param = _parameters[i];
+        if (!param.IsPublic && param.Type == MaterialParameterType::MetaballField)
+            return param;
+    }
+
+    SerializedMaterialParam& param = _parameters.AddOne();
+    param.Type = MaterialParameterType::MetaballField;
+    param.IsPublic = false;
+    param.Override = true;
+    param.Name = TEXT("Metaball Field");
+    param.ShaderName = getParamName(_parameters.Count());
+    param.ID = Guid(_parameters.Count(), 0, 0, 3);
+    return param;
+}
+
+
+
 bool ShaderGenerator::SanitizeMathValue(Value& value, Node* node, Box* box, Value* resultOnInvalid)
 {
     bool invalid = value.Type == VariantType::Object;

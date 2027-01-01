@@ -6,6 +6,9 @@
 #include "MetaballPlane.h"
 #include "Engine/Level/Scene/Scene.h"
 #include "Engine/Serialization/Serialization.h"
+#include "Engine/Particles/MetaballFieldSampler.h"
+
+
 #if USE_EDITOR
     #include "Engine/Debug/DebugDraw.h"
     #include "Engine/Level/Actors/StaticModel.h"
@@ -19,6 +22,7 @@ Metaball::Metaball(const SpawnParams& params)
 
 Metaball::~Metaball()
 {
+    MetaballFieldSampler::Active = nullptr;
     Delete(_field);
     _field = nullptr;
 }
@@ -104,6 +108,9 @@ void Metaball::MarkDirty()
 }
 
 // ==================== 查询 ====================
+#include "MetaballFieldGpuSource.h"
+
+static MetaballFieldGpuSource _gpuSource;
 
 void Metaball::PrepareIfDirty() const
 {
@@ -113,6 +120,9 @@ void Metaball::PrepareIfDirty() const
 
     self->_field->Prepare();          // 遍历元素 e->Prepare()，算 _aabb / _worldAABB，合并 _bounds，建 _grid
     self->_dirty = false;
+
+    _gpuSource.SetField(self->_field);
+    MetaballFieldSampler::Active = &_gpuSource;
 }
 
 bool Metaball::IsInside(const Vector3& worldPoint) const
@@ -139,11 +149,17 @@ void Metaball::OnEnable()
 {
     Actor::OnEnable();
 
+    // 进场景即准备好：元素数据反序列化完成后立即建 AABB/网格，并把场挂给粒子采样
     _dirty = true;
+    PrepareIfDirty();
 }
 
 void Metaball::OnDisable()
 {
+    // 失活时把场从粒子采样上摘掉（只有指向自己时才摘，避免覆盖别人的场）
+    if (MetaballFieldSampler::Active == &_gpuSource)
+        MetaballFieldSampler::Active = nullptr;
+
     Actor::OnDisable();
 }
 
@@ -207,6 +223,17 @@ void Metaball::OnDebugDrawSelected()
 
 #endif
 
+namespace
+{
+    /// <summary>在 rapidjson 对象里查成员，不存在返回 nullptr。</summary>
+    template<int32 N>
+    FORCE_INLINE const rapidjson_flax::Value* FindMemberConst(const rapidjson_flax::Value& obj, const char (&name)[N])
+    {
+        const auto member = obj.FindMember(rapidjson_flax::Value(name, N - 1));
+        return member != obj.MemberEnd() ? &member->value : nullptr;
+    }
+}
+
 void Metaball::Serialize(SerializeStream& stream, const void* otherObj)
 {
     // Base
@@ -217,6 +244,74 @@ void Metaball::Serialize(SerializeStream& stream, const void* otherObj)
     // 手动序列化 Threshold（_field 里的数据）
     stream.JKEY("Threshold");
     stream.Float(GetThreshold());
+
+    // 元素数组
+    stream.JKEY("Elements");
+    stream.StartArray();
+    if (_field != nullptr)
+    {
+        for (const MetaballElement* e : _field->Elements)
+        {
+            if (e == nullptr)
+                continue;
+
+            stream.StartObject();
+
+            stream.JKEY("Type");
+            stream.Int((int32)e->GetType());
+
+            stream.JKEY("Name");
+            stream.String(e->Name);
+
+            stream.JKEY("Position");
+            stream.Vector3(e->Position);
+
+            stream.JKEY("Rotation");
+            stream.Quaternion(e->Rotation);
+
+            stream.JKEY("Scale");
+            stream.Vector3(e->Scale);
+
+            stream.JKEY("Stiffness");
+            stream.Float(e->Stiffness);
+
+            stream.JKEY("Radius");
+            stream.Float(e->GetRadius());
+
+            // 各类型专有尺寸统一写成 Size，Plane/Capsule 未用的轴填 0
+            Vector3 size = Vector3::Zero;
+            bool hasSize = true;
+            switch (e->GetType())
+            {
+            case MetaballElementType::Cube:
+                size = static_cast<const MetaballCube*>(e)->Size;
+                break;
+            case MetaballElementType::Ellipsoid:
+                size = static_cast<const MetaballEllipsoid*>(e)->Size;
+                break;
+            case MetaballElementType::Plane:
+            {
+                const auto plane = static_cast<const MetaballPlane*>(e);
+                size = Vector3(plane->SizeX, plane->SizeY, 0.0f);
+                break;
+            }
+            case MetaballElementType::Capsule:
+                size = Vector3(static_cast<const MetaballCapsule*>(e)->SizeX, 0.0f, 0.0f);
+                break;
+            default:
+                hasSize = false;
+                break;
+            }
+            if (hasSize)
+            {
+                stream.JKEY("Size");
+                stream.Vector3(size);
+            }
+
+            stream.EndObject();
+        }
+    }
+    stream.EndArray();
 }
 
 void Metaball::Deserialize(DeserializeStream& stream, ISerializeModifier* modifier)
@@ -228,6 +323,73 @@ void Metaball::Deserialize(DeserializeStream& stream, ISerializeModifier* modifi
     float Threshold = GetThreshold();
     DESERIALIZE(Threshold);
     SetThreshold(Threshold);
-   
+
+    // 读元素数组：整体重建（数据随档保存，不保留旧元素）
+    ClearElements();
+    const auto elementsMember = SERIALIZE_FIND_MEMBER(stream, "Elements");
+    if (elementsMember != stream.MemberEnd() && elementsMember->value.IsArray())
+    {
+        const auto& elements = elementsMember->value;
+        for (int32 i = 0; i < (int32)elements.Size(); i++)
+        {
+            const auto& obj = elements[i];
+            if (!obj.IsObject())
+                continue;
+
+            const auto* typeValue = FindMemberConst(obj, "Type");
+            if (typeValue == nullptr || !typeValue->IsInt())
+                continue;
+
+            MetaballElement* e = AddElement((MetaballElementType)typeValue->GetInt());
+            if (e == nullptr)
+                continue;
+
+            if (const auto* v = FindMemberConst(obj, "Name"))
+                Serialization::Deserialize(const_cast<DeserializeStream&>(*v), e->Name, modifier);
+            if (const auto* v = FindMemberConst(obj, "Position"))
+                Serialization::Deserialize(const_cast<DeserializeStream&>(*v), e->Position, modifier);
+            if (const auto* v = FindMemberConst(obj, "Rotation"))
+                Serialization::Deserialize(const_cast<DeserializeStream&>(*v), e->Rotation, modifier);
+            if (const auto* v = FindMemberConst(obj, "Scale"))
+                Serialization::Deserialize(const_cast<DeserializeStream&>(*v), e->Scale, modifier);
+            if (const auto* v = FindMemberConst(obj, "Stiffness"))
+                Serialization::Deserialize(const_cast<DeserializeStream&>(*v), e->Stiffness, modifier);
+
+            float radius = e->GetRadius();
+            if (const auto* v = FindMemberConst(obj, "Radius"))
+                Serialization::Deserialize(const_cast<DeserializeStream&>(*v), radius, modifier);
+            e->SetRadius(radius);
+
+            const auto* sizeValue = FindMemberConst(obj, "Size");
+            if (sizeValue != nullptr)
+            {
+                Vector3 size = Vector3::One;
+                Serialization::Deserialize(const_cast<DeserializeStream&>(*sizeValue), size, modifier);
+                switch (e->GetType())
+                {
+                case MetaballElementType::Cube:
+                    static_cast<MetaballCube*>(e)->Size = size;
+                    break;
+                case MetaballElementType::Ellipsoid:
+                    static_cast<MetaballEllipsoid*>(e)->Size = size;
+                    break;
+                case MetaballElementType::Plane:
+                {
+                    const auto plane = static_cast<MetaballPlane*>(e);
+                    plane->SizeX = size.X;
+                    plane->SizeY = size.Y;
+                    break;
+                }
+                case MetaballElementType::Capsule:
+                    static_cast<MetaballCapsule*>(e)->SizeX = size.X;
+                    break;
+                default:
+                    break;
+                }
+            }
+        }
+    }
+
     _dirty = true;
 }
+

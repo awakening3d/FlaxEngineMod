@@ -188,8 +188,7 @@ void MetaballField::DebugDraw(const Transform* parentTransform) const
                     //DEBUG_DRAW_POINT(worldPos, MetaballDebugPointRadius, color, 0, true);
                     // 一点画成一根短线：2 顶点 vs DrawPoint 的 96 顶点，约 44 倍便宜，颜色各自独立
                     DEBUG_DRAW_LINE(worldPos - Vector3(MetaballDebugPointRadius, 0.0f, 0.0f),
-                        worldPos + Vector3(MetaballDebugPointRadius, 0.0f, 0.0f),
-                        color, 0, true);
+                       worldPos + Vector3(MetaballDebugPointRadius, 0.0f, 0.0f), color, 0, true);
                 }
                 else
                 {
