@@ -7,11 +7,15 @@
 #include "Engine/Level/Scene/Scene.h"
 #include "Engine/Serialization/Serialization.h"
 #include "Engine/Particles/MetaballFieldSampler.h"
+#include "MetaballFieldGpuSource.h"
+
+// 全局场源：所有 Metaball actor 共用，最后激活 / 显式设置的那个生效
+static MetaballFieldGpuSource _gpuSource;
 
 
 #if USE_EDITOR
-    #include "Engine/Debug/DebugDraw.h"
-    #include "Engine/Level/Actors/StaticModel.h"
+#include "Engine/Debug/DebugDraw.h"
+#include "Engine/Level/Actors/StaticModel.h"
 #endif
 
 Metaball::Metaball(const SpawnParams& params)
@@ -22,7 +26,9 @@ Metaball::Metaball(const SpawnParams& params)
 
 Metaball::~Metaball()
 {
-    MetaballFieldSampler::Active = nullptr;
+    // 只有当前全局场确实属于自己时才摘掉，避免覆盖别人的场
+    if (_gpuSource.GetField() == _field)
+        MetaballFieldSampler::Active = nullptr;
     Delete(_field);
     _field = nullptr;
 }
@@ -32,6 +38,22 @@ void Metaball::SetThreshold(float value)
 {
     if (_field != nullptr)
         _field->Threshold = value;
+}
+
+void Metaball::SetUseActorTransform(bool value)
+{
+    // 只影响查询怎么把世界点转进来，field 里的数据本身不变，不需要 MarkDirty
+    _useActorTransform = value;
+}
+
+Vector3 Metaball::WorldToFieldPoint(const Vector3& worldPoint) const
+{
+    return _useActorTransform ? GetTransform().WorldToLocal(worldPoint) : worldPoint;
+}
+
+BoundingBox Metaball::FieldToWorldBounds(const BoundingBox& box) const
+{
+    return _useActorTransform ? box * GetTransform().GetWorld() : box;
 }
 
 // ==================== 元素管理 ====================
@@ -48,99 +70,95 @@ MetaballElement* Metaball::AddElement(MetaballElementType type)
     case MetaballElementType::Plane:     elem = New<MetaballPlane>();     break;
     }
     if (elem)
-    {
-        _field->Elements.Add(elem);
-        _dirty = true;
-    }
+        _field->AddElement(elem);
     return elem;
 }
 
 bool Metaball::RemoveElement(int32 index)
 {
-    if (index < 0 || index >= _field->Elements.Count())
-        return false;
-
-    MetaballElement* elem = _field->Elements[index];
-    _field->Elements.RemoveAt(index);
-    Delete(elem);
-    _dirty = true;
-    return true;
+    return _field->RemoveElement(index);
 }
 
 bool Metaball::RemoveElement(MetaballElement* element)
 {
-    if (!element)
+    if (element == nullptr)
         return false;
 
-    const int32 index = _field->Elements.Find(element);
-    if (index == -1)
-        return false;
-
-    _field->Elements.RemoveAt(index);
-    Delete(element);
-    _dirty = true;
-    return true;
+    const int32 index = _field->GetElements().Find(element);
+    return index != -1 && _field->RemoveElement(index);
 }
 
 void Metaball::ClearElements()
 {
-    for (auto* elem : _field->Elements)
-        Delete(elem);
-    _field->Elements.Clear();
-    _dirty = true;
+    _field->ClearElements();
 }
 
 int32 Metaball::GetElementCount() const
 {
-    return _field->Elements.Count();
+    return _field->GetElementCount();
 }
 
 MetaballElement* Metaball::GetElement(int32 index) const
 {
-    if (index < 0 || index >= _field->Elements.Count())
-        return nullptr;
-    return _field->Elements[index];
+    return _field->GetElement(index);
 }
 
 void Metaball::MarkDirty()
 {
-    _dirty = true;
+    _field->MarkDirty();
 }
 
 // ==================== 查询 ====================
-#include "MetaballFieldGpuSource.h"
-
-static MetaballFieldGpuSource _gpuSource;
 
 void Metaball::PrepareIfDirty() const
 {
-    Metaball* self = const_cast<Metaball*>(this);
-    if (!self->_dirty)
-        return;
-
-    self->_field->Prepare();          // 遍历元素 e->Prepare()，算 _aabb / _worldAABB，合并 _bounds，建 _grid
-    self->_dirty = false;
-
-    _gpuSource.SetField(self->_field);
-    MetaballFieldSampler::Active = &_gpuSource;
+    // 脏标记在场里，未脏时零开销；不碰全局场（全局场只由 OnEnable / OnDisable / SetToGlobalField 决定）
+    _field->PrepareIfDirty();
 }
 
 bool Metaball::IsInside(const Vector3& worldPoint) const
 {
     PrepareIfDirty();
-    return _field->IsInside(worldPoint);
+    return _field->IsInside(WorldToFieldPoint(worldPoint));
 }
 
 float Metaball::EvaluateField(const Vector3& worldPoint) const
 {
     PrepareIfDirty();
-    return _field->EvaluateField(worldPoint);
+    return _field->EvaluateField(WorldToFieldPoint(worldPoint));
 }
 
 const MetaballField* Metaball::GetField() const
 {
     PrepareIfDirty();
     return _field;
+}
+
+void Metaball::SetToGlobalField(bool bNullField)
+{
+    if (bNullField)
+    {
+        _gpuSource.SetField(nullptr);
+        MetaballFieldSampler::Active = nullptr;
+        return;
+    }
+
+    PrepareIfDirty();                 // 保证 _field 已重建（数据未脏时直接返回）
+    _gpuSource.SetField(_field);
+    MetaballFieldSampler::Active = &_gpuSource;
+}
+
+float Metaball::SampleGlobalField(const Vector3& worldPosition)
+{
+    // 直接取全局场源里的 field：走原有 CPU 求值（无 64 元素上限，bounds + 哈希网格剪枝）
+    MetaballField* field = _gpuSource.GetField();
+    if (field == nullptr)
+        return 0.0f;                  // 没有全局场
+
+    field->PrepareIfDirty();          // 数据没变时直接返回
+
+    // 与粒子节点同约定：返回值 = 场值 − Threshold，>0 表示在内部
+    return field->EvaluateField(worldPosition) - field->Threshold;
 }
 
 // ==================== Actor ====================
@@ -150,15 +168,19 @@ void Metaball::OnEnable()
     Actor::OnEnable();
 
     // 进场景即准备好：元素数据反序列化完成后立即建 AABB/网格，并把场挂给粒子采样
-    _dirty = true;
+    _field->MarkDirty();              // 进场景强制重建（元素可能被编辑器直接改过而没置脏）
     PrepareIfDirty();
+    SetToGlobalField();
 }
 
 void Metaball::OnDisable()
 {
-    // 失活时把场从粒子采样上摘掉（只有指向自己时才摘，避免覆盖别人的场）
-    if (MetaballFieldSampler::Active == &_gpuSource)
+    // 失活时把场从粒子采样上摘掉（只有当前全局场确实属于自己时才摘，避免覆盖别人的场）
+    if (_gpuSource.GetField() == _field)
+    {
+        _gpuSource.SetField(nullptr);
         MetaballFieldSampler::Active = nullptr;
+    }
 
     Actor::OnDisable();
 }
@@ -167,29 +189,31 @@ void Metaball::OnTransformChanged()
 {
     Actor::OnTransformChanged();
 
-    // 语义：元素的 Position/Rotation/Scale 是世界坐标，Actor 的 Transform 不参与场计算。
-    // 如果希望 Actor Transform 整体作用于 metaball，需要在这里对每个元素做变换并 MarkDirty()。
+    // 语义：元素的 Position/Rotation/Scale 始终是场空间的坐标，field 内部只用元素自身的变换。
+    // 是否叠加 Actor Transform 由 _useActorTransform 决定，开关只在查询转发处换算，场数据不变，
+    // 所以变换改了也不用 MarkDirty。
 }
 
 #if USE_EDITOR
 BoundingBox Metaball::GetEditorBox() const
 {
-    PrepareIfDirty();
-    return _field->GetBounds();
+    return GetFamilyBounds();
 }
 
 void Metaball::DrawElementWires()
 {
-    if (_field == nullptr || _field->Elements.IsEmpty())
+    if (_field == nullptr || _field->GetElements().IsEmpty())
         return;
 
     PrepareIfDirty();
 
-    const Transform parentTransform = GetTransform();
-    for (const MetaballElement* elem : _field->Elements)
+    // 线框跟着和查询同一套约定：启用 actor 变换时才把 actor 的 Transform 传下去
+    const Transform transform = GetTransform();
+    const Transform* parentTransform = _useActorTransform ? &transform : nullptr;
+    for (const MetaballElement* elem : _field->GetElements())
     {
         if (elem != nullptr)
-            elem->DebugDraw(&parentTransform, _field->Threshold);
+            elem->DebugDraw(parentTransform, _field->Threshold);
     }
 }
 
@@ -211,11 +235,14 @@ void Metaball::OnDebugDrawSelected()
     // 选中路径一定执行，线框在这里兜一层，保证选中时可见
     DrawElementWires();
 
-    // 点云：跟 StaticModel 的 SDF 调试开关联动
+    // 点云：跟 StaticModel 的 SDF 调试开关联动；父变换口径与线框一致（未启用 actor 变换时传 null）
     if (StaticModel::GetShowModelSDF())
-        _field->DebugDraw(&GetTransform());
+    {
+        const Transform transform = GetTransform();
+        _field->DebugDraw(_useActorTransform ? &transform : nullptr);
+    }
 
-    DebugDraw::DrawWireBox(_field->GetBounds(), Color::Yellow);
+    DebugDraw::DrawWireBox(FieldToWorldBounds(_field->GetBounds()), Color::Yellow);
 }
 
 
@@ -227,7 +254,7 @@ namespace
 {
     /// <summary>在 rapidjson 对象里查成员，不存在返回 nullptr。</summary>
     template<int32 N>
-    FORCE_INLINE const rapidjson_flax::Value* FindMemberConst(const rapidjson_flax::Value& obj, const char (&name)[N])
+    FORCE_INLINE const rapidjson_flax::Value* FindMemberConst(const rapidjson_flax::Value& obj, const char(&name)[N])
     {
         const auto member = obj.FindMember(rapidjson_flax::Value(name, N - 1));
         return member != obj.MemberEnd() ? &member->value : nullptr;
@@ -245,12 +272,15 @@ void Metaball::Serialize(SerializeStream& stream, const void* otherObj)
     stream.JKEY("Threshold");
     stream.Float(GetThreshold());
 
+    stream.JKEY("UseActorTransform");
+    stream.Bool(_useActorTransform);
+
     // 元素数组
     stream.JKEY("Elements");
     stream.StartArray();
     if (_field != nullptr)
     {
-        for (const MetaballElement* e : _field->Elements)
+        for (const MetaballElement* e : _field->GetElements())
         {
             if (e == nullptr)
                 continue;
@@ -324,6 +354,10 @@ void Metaball::Deserialize(DeserializeStream& stream, ISerializeModifier* modifi
     DESERIALIZE(Threshold);
     SetThreshold(Threshold);
 
+    bool UseActorTransform = _useActorTransform;
+    DESERIALIZE(UseActorTransform);
+    SetUseActorTransform(UseActorTransform);
+
     // 读元素数组：整体重建（数据随档保存，不保留旧元素）
     ClearElements();
     const auto elementsMember = SERIALIZE_FIND_MEMBER(stream, "Elements");
@@ -389,7 +423,4 @@ void Metaball::Deserialize(DeserializeStream& stream, ISerializeModifier* modifi
             }
         }
     }
-
-    _dirty = true;
 }
-

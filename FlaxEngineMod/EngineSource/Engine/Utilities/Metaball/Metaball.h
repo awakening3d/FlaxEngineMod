@@ -13,14 +13,22 @@ API_CLASS() class FLAXENGINE_API Metaball : public Actor
     DECLARE_SCENE_OBJECT(Metaball);
 private:
     MetaballField* _field = nullptr;
-    bool _dirty = true;
+
+    /// <summary>是否把自身 Transform 应用到查询。默认不启用：元素坐标即世界坐标。</summary>
+    bool _useActorTransform = false;
+
+    /// <summary>世界点 -> field 空间点（未启用 actor 变换时原样返回）。</summary>
+    Vector3 WorldToFieldPoint(const Vector3& worldPoint) const;
+
+    /// <summary>field 空间包围盒 -> 世界包围盒（未启用 actor 变换时原样返回）。</summary>
+    BoundingBox FieldToWorldBounds(const BoundingBox& box) const;
 
 public:
     /// <summary>
     /// Gets the global threshold. Point is inside when accumulated field value >= threshold.
     /// </summary>
     API_PROPERTY(Attributes = "EditorOrder(10), DefaultValue( 0.6f ), Limit(0.0f, 100.0f, 0.01f), EditorDisplay(\"Metaball\")")
-    FORCE_INLINE float GetThreshold() const
+        FORCE_INLINE float GetThreshold() const
     {
         return _field != nullptr ? _field->Threshold : DEFAULT_Threshold;
     }
@@ -30,6 +38,18 @@ public:
     /// </summary>
     API_PROPERTY() void SetThreshold(float value);
 
+    /// <summary>
+    /// If enabled, this actor's Transform is applied to queries: world points are converted into the
+    /// actor's local space before sampling the field. The field itself never handles an external
+    /// transform - it only ever uses element transforms. Disabled by default, element transforms
+    /// are treated as world space.
+    /// </summary>
+    API_PROPERTY(Attributes = "EditorOrder(20), DefaultValue(false), EditorDisplay(\"Metaball\")")
+        bool GetUseActorTransform() const { return _useActorTransform; }
+
+    /// <summary>Enables or disables applying this actor's Transform to queries.</summary>
+    API_PROPERTY() void SetUseActorTransform(bool value);
+
 
     ~Metaball();
 
@@ -38,7 +58,7 @@ public:
         BoundingBox GetFamilyBounds() const
     {
         PrepareIfDirty();
-        return _field != nullptr ? _field->GetBounds() : BoundingBox();
+        return _field != nullptr ? FieldToWorldBounds(_field->GetBounds()) : BoundingBox();
     }
 
     // ==================== 元素管理 ====================
@@ -84,6 +104,21 @@ public:
     /// </summary>
     API_FUNCTION()
         void MarkDirty();
+
+    /// <summary>
+    /// Sets this actor's field as the global field sampled by particles.
+    /// Pass true to clear the global field to null.
+    /// </summary>
+    API_FUNCTION()
+        void SetToGlobalField(bool bNullField = false);
+
+    /// <summary>
+    /// Samples the global metaball field at world space position using the full CPU field evaluation (no GPU element limit).
+    /// Returns field value minus threshold (same convention as the particle node: >0 means inside).
+    /// Value = MetaballField::EvaluateField(worldPosition) - MetaballField::Threshold (subtracted here, do not subtract again).
+    /// </summary>
+    API_FUNCTION()
+        static float SampleGlobalField(const Vector3& worldPosition);
 
     // ==================== 查询 ====================
 

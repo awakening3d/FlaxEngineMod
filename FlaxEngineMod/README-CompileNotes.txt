@@ -1865,3 +1865,14 @@ Flax Metaball 系统基本完成, 粒子系统整合, Particle system integratio
 30. Source\Engine\Visject\ShaderGraph.h
 31. Source\Engine\Visject\ShaderGraphUtilities.cpp
 32. Source\Shaders\Utils\MetaballField.hlsl
+
+==========================================================================
+Flax Metaball c#脚本整合, metaball c sharp  integration
+日期：2027-1-2
+一、 涉及修改文件
+--------------------------------------------------------------------------------------------------------------------------
+1.  Source\Engine\Utilities\Metaball\Metaball.cpp
+2.  Source\Engine\Utilities\Metaball\Metaball.h
+3.  Source\Engine\Utilities\Metaball\MetaballField.cpp
+4.  Source\Engine\Utilities\Metaball\MetaballField.h
+5.  Source\Engine\Utilities\Metaball\MetaballFieldGpuSource.cpp

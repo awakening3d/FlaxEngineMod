@@ -14,10 +14,10 @@ void MetaballFieldGpuSource::FillGpuData(MetaballFieldGpuData& data) const
     data.Threshold = _field->Threshold;
 
     uint32 count = 0;
-    const int32 elementsCount = _field->Elements.Count();
+    const int32 elementsCount = _field->GetElementCount();
     for (int32 i = 0; i < elementsCount; i++)
     {
-        const MetaballElement* e = _field->Elements[i];
+        const MetaballElement* e = _field->GetElement(i);
         if (e == nullptr)
             continue;
 

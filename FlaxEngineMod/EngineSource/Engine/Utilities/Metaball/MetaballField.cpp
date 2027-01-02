@@ -2,9 +2,9 @@
 
 MetaballField::~MetaballField()
 {
-    for (auto* e : Elements)
+    for (auto* e : _elements)
         Delete(e);
-    Elements.Clear();
+    _elements.Clear();
 }
 
 
@@ -18,9 +18,46 @@ void MetaballField::SetCellSize(float value)
     _invCellSize = 1.0f / _cellSize;
 }
 
-void MetaballField::Prepare(bool bAutoCellSize) 
+void MetaballField::AddElement(MetaballElement* element)
 {
-    if (Elements.IsEmpty())
+    if (element == nullptr)
+        return;
+
+    _elements.Add(element);
+    MarkDirty();
+}
+
+bool MetaballField::RemoveElement(int32 index)
+{
+    if (index < 0 || index >= _elements.Count())
+        return false;
+
+    Delete(_elements[index]);
+    _elements.RemoveAt(index);
+    MarkDirty();
+    return true;
+}
+
+void MetaballField::ClearElements()
+{
+    for (auto* e : _elements)
+        Delete(e);
+    _elements.Clear();
+    MarkDirty();
+}
+
+void MetaballField::PrepareIfDirty()
+{
+    if (!_dirty)
+        return;
+
+    _dirty = false;
+    Prepare();
+}
+
+void MetaballField::Prepare(bool bAutoCellSize)
+{
+    if (_elements.IsEmpty())
     {
         _bounds = BoundingBox();
         _grid.Clear();
@@ -30,8 +67,8 @@ void MetaballField::Prepare(bool bAutoCellSize)
     // 元素预处理 + 合并世界包围盒 + 找平均影响半径
     bool first = true;
     float sumRadius = 0.0f;
-    int count = Elements.Count();
-    for (auto* e : Elements)
+    int count = _elements.Count();
+    for (auto* e : _elements)
     {
         e->Prepare();
         const BoundingBox& box = e->GetWorldAABB();
@@ -67,9 +104,9 @@ void MetaballField::BuildGrid()
     const float MaxCellsPerAxis = 64.0f;
     const float MaxCellIndex = 1048576.0f;      // PackCell 每轴 21 位范围
 
-    for (int32 i = 0; i < Elements.Count(); i++)
+    for (int32 i = 0; i < _elements.Count(); i++)
     {
-        const BoundingBox& box = Elements[i]->GetWorldAABB();
+        const BoundingBox& box = _elements[i]->GetWorldAABB();
 
         // 先在 float 域算格子坐标，避免 NaN / 超大值 cast 成 INT_MIN/INT_MAX
         const Vector3 cmin = box.Minimum * _invCellSize;
@@ -131,7 +168,7 @@ float MetaballField::EvaluateField(const Vector3& worldPoint) const
 
     float sum = 0.0f;
     for (int32 idx : *cell)
-        sum += Elements[idx]->Evaluate(worldPoint);
+        sum += _elements[idx]->Evaluate(worldPoint);
     return sum;
 }
 
@@ -143,11 +180,9 @@ bool MetaballField::IsInside(const Vector3& worldPoint) const
 #if USE_EDITOR
 #include "Engine/Debug/DebugDraw.h"
 
-namespace
-{
-    const float MetaballDebugSampleStep = 99.0f;
-    const float MetaballDebugPointRadius = 2.0f;
-}
+// 本文件私有的调试常量：文件作用域 static 直接声明，本地优先且与外部同名声明冲突会编译报错
+static constexpr float MetaballDebugSampleStep = 99.0f;     // 点云采样步长（cm）
+static constexpr float MetaballDebugPointRadius = 2.0f;     // 单点绘制成短线的半长（cm）
 
 void MetaballField::DebugDraw(const Transform* parentTransform) const
 {
@@ -159,7 +194,7 @@ void MetaballField::DebugDraw(const Transform* parentTransform) const
     if (extent.X <= ZeroTolerance || extent.Y <= ZeroTolerance || extent.Z <= ZeroTolerance)
         return;
 
-    const float stepSize = 99.0f;
+    const float stepSize = MetaballDebugSampleStep;
     const int32 stepX = Math::Max(1, (int32)Math::Ceil(extent.X / stepSize));
     const int32 stepY = Math::Max(1, (int32)Math::Ceil(extent.Y / stepSize));
     const int32 stepZ = Math::Max(1, (int32)Math::Ceil(extent.Z / stepSize));
@@ -167,6 +202,8 @@ void MetaballField::DebugDraw(const Transform* parentTransform) const
     const Color colorInside = Color::Red;
     const Color colorOutside = Color::Blue;
     const Color colorZero = Color::Yellow;
+
+    // parentTransform 为 actor 变换：启用时采样仍按场空间求值，绘制位置随变换，与元素线框同口径
 
     for (int32 z = 0; z < stepZ; z++)
     {
@@ -177,18 +214,20 @@ void MetaballField::DebugDraw(const Transform* parentTransform) const
             for (int32 x = 0; x < stepX; x++)
             {
                 const float wx = bounds.Minimum.X + x * stepSize;
-                const Vector3 worldPos(wx, wy, wz);
-                const float field = EvaluateField(worldPos);
+                const Vector3 fieldPos(wx, wy, wz);
+                const float field = EvaluateField(fieldPos);
 
                 Color color;
                 if (field >= Threshold) // inside
                 {
                     const float t = Math::Saturate((field - Threshold) / Math::Max(Threshold, 0.001f));
                     color = Color::Lerp(colorZero, colorInside, t);
-                    //DEBUG_DRAW_POINT(worldPos, MetaballDebugPointRadius, color, 0, true);
+                    // 采样在场空间，绘制点跟随父变换（有则跟随，无则原样）
+                    const Vector3 drawPos = parentTransform != nullptr ? parentTransform->LocalToWorld(fieldPos) : fieldPos;
+                    //DEBUG_DRAW_POINT(drawPos, MetaballDebugPointRadius, color, 0, true);
                     // 一点画成一根短线：2 顶点 vs DrawPoint 的 96 顶点，约 44 倍便宜，颜色各自独立
-                    DEBUG_DRAW_LINE(worldPos - Vector3(MetaballDebugPointRadius, 0.0f, 0.0f),
-                       worldPos + Vector3(MetaballDebugPointRadius, 0.0f, 0.0f), color, 0, true);
+                    DEBUG_DRAW_LINE(drawPos - Vector3(MetaballDebugPointRadius, 0.0f, 0.0f),
+                        drawPos + Vector3(MetaballDebugPointRadius, 0.0f, 0.0f), color, 0, true);
                 }
                 else
                 {
